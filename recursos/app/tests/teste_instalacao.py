@@ -171,7 +171,19 @@ def teste_janela_de_instalacao(tmp: Path) -> None:
     print("OK janela de instalação")
 
 
+def teste_python_vazio() -> None:
+    """O instalador roda instalacao.py num Python novo, sem nenhuma biblioteca: ele não pode precisar do
+    yaml (que é justamente uma das coisas que ele instala). Foi o erro do setup 1.3.2."""
+    import subprocess
+    codigo = ("import sys; sys.modules['yaml'] = None; sys.modules['requests'] = None; sys.modules['numpy'] = None; "
+              "from doomresume import instalacao as i; print(i.comando_pip(i.REQUISITOS)[-1])")
+    r = subprocess.run([sys.executable, "-c", codigo], cwd=APP, capture_output=True, text=True)
+    assert r.returncode == 0 and r.stdout.strip().endswith("requirements.txt"), r.stderr[-800:]
+    print("OK instalacao.py abre num Python sem bibliotecas")
+
+
 def main() -> int:
+    teste_python_vazio()
     teste_protecao_torch()
     teste_pip_com_registro()
     with tempfile.TemporaryDirectory() as tmp:

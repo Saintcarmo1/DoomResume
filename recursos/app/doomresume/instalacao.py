@@ -23,7 +23,11 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from .config import APP, RAIZ, RECURSOS
+# Sem "from .config import ...": o config.py precisa do yaml, e este módulo é justamente o que instala
+# o yaml e as outras bibliotecas num Python novo (o do instalador). Mesmos caminhos do config.py.
+APP = Path(__file__).resolve().parent.parent   # recursos/app
+RECURSOS = APP.parent
+RAIZ = RECURSOS.parent
 
 REQUISITOS = APP / "requirements.txt"
 REGISTRO = RECURSOS / "instalacao.log"

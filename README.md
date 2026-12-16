@@ -6,7 +6,7 @@
 
 <p align="center">
   Transforma material de estudo em vídeos curtos no estilo doomscrolling.<br>
-  <b>Versão 1.3.2</b> · 100% local · Windows + placa NVIDIA de 3 a 24 GB
+  <b>Versão 1.3.3</b> · 100% local · Windows + placa NVIDIA de 3 a 24 GB
 </p>
 
 ---
