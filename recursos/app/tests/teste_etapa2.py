@@ -280,6 +280,38 @@ def teste_refazer_falas() -> None:
     print("OK refazer só uma fala")
 
 
+def teste_postar(cli: TestClient) -> None:
+    import json
+
+    from doomresume import postagem
+    saida = TMP / "saida" / "postar_teste"
+    (saida / "roteiros").mkdir(parents=True)
+    (saida / "videos").mkdir()
+    (saida / "plano.json").write_text(json.dumps({"titulo_serie": "Fotossíntese sem sofrimento", "episodios": [
+        {"titulo": "A planta é uma usina"}, {"titulo": "Fase clara"}]}), encoding="utf-8")
+    for n, t in ((1, "A planta é uma usina"), (2, "Fase clara")):
+        (saida / "roteiros" / f"ep{n:02d}.json").write_text(json.dumps({"numero": n, "total": 2, "titulo": t,
+            "falas": [{"texto": f"Gancho da parte {n}."}]}), encoding="utf-8")
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x568:d=4",
+                    "-pix_fmt", "yuv420p", str(saida / "videos" / "01 - A planta e uma usina.mp4")], check=True)
+    d = cli.get("/api/projetos/postar_teste/post/1").json()
+    assert not d["editada"] and "(Parte 1/2)" in d["texto"] and "Parte 2: Fase clara" in d["texto"], d["texto"]
+    assert "#fotossintese" in d["texto"] and "#estudos" in d["texto"] and "#sofrimento" not in d["texto"], d["texto"]
+    assert "Fim da série" in postagem.legenda_padrao(saida, 2)
+    assert cli.put("/api/projetos/postar_teste/post/1", json={"texto": "Minha legenda #teste"}).status_code == 200
+    assert cli.get("/api/projetos/postar_teste/post/1").json()["editada"]
+    r = cli.post("/api/projetos/postar_teste/exportar", json={"abrir": False}).json()
+    pasta = Path(r["pasta"])
+    assert r["videos"] == 1 and (pasta / "01 - A planta e uma usina.mp4").exists()
+    assert (pasta / "01 - A planta e uma usina.txt").read_text(encoding="utf-8").strip() == "Minha legenda #teste"
+    assert (pasta / "01 - A planta e uma usina.jpg").exists()
+    # vazio volta para a sugerida
+    cli.put("/api/projetos/postar_teste/post/1", json={"texto": "  "})
+    assert not cli.get("/api/projetos/postar_teste/post/1").json()["editada"]
+    assert cli.post("/api/projetos/postar_teste/exportar", json={"abrir": False, "episodios": [2]}).status_code == 400
+    print("OK postar: legenda e exportação")
+
+
 def main() -> None:
     try:
         cli = TestClient(criar_app())
@@ -289,6 +321,7 @@ def main() -> None:
         teste_biblioteca(cli)
         teste_fila()
         teste_refazer_falas()
+        teste_postar(cli)
     finally:
         shutil.rmtree(TMP, ignore_errors=True)
 

@@ -1062,7 +1062,42 @@ function desenharVideos() {
   const temVideo = !!(ep && ep.video);
   $("#outro-gameplay").disabled = $("#trocar-voz").disabled = !temVideo;
   $("#refazer-pedaco").disabled = !(temVideo && ep.narradas && ep.narradas.length);
+  $("#postar").disabled = !temVideo;
   $("#abrir-pasta").disabled = !S.projeto;
+}
+
+// Postar: legenda do post (salva sozinha) e exportar vídeo + legenda + capa para saida/<material>/postar.
+async function abrirPost() {
+  const nome = S.projeto, n = S.vid;
+  let d;
+  try { d = await api(`/api/projetos/${encodeURIComponent(nome)}/post/${n}`); } catch (e) { return aviso(e.message, true); }
+  const caixa = $("#post-texto"), dlg = $("#dlg-post");
+  let timer = null;
+  caixa.value = d.texto;
+  const contar = () => {
+    const c = caixa.value.length, tags = (caixa.value.match(/#[\p{L}\p{N}_]+/gu) || []).length;
+    $("#post-conta").innerHTML = `<span class="${c > d.limite ? "alerta" : ""}">${c} de ${d.limite} caracteres</span> · ${tags} hashtag${tags === 1 ? "" : "s"}`;
+  };
+  const salvar = () => enviarJSON(`/api/projetos/${encodeURIComponent(nome)}/post/${n}`, "PUT", { texto: caixa.value }).catch((e) => aviso(e.message, true));
+  caixa.oninput = () => { contar(); clearTimeout(timer); timer = setTimeout(salvar, 600); };
+  $("#post-sugerida").onclick = () => { caixa.value = d.padrao; contar(); clearTimeout(timer); salvar(); };
+  $("#post-copiar").onclick = async () => {
+    try { await navigator.clipboard.writeText(caixa.value); } catch (_) { caixa.select(); document.execCommand("copy"); }
+    aviso("Legenda copiada. É só colar no app.");
+  };
+  const exportar = async (episodios) => {
+    clearTimeout(timer); await salvar();
+    try {
+      const r = await enviarJSON(`/api/projetos/${encodeURIComponent(nome)}/exportar`, "POST", { episodios });
+      aviso(`${r.videos} vídeo${r.videos > 1 ? "s" : ""} na pasta "postar", com legenda e capa.`);
+      dlg.close();
+    } catch (e) { aviso(e.message, true); }
+  };
+  $("#post-exportar").onclick = () => exportar([n]);
+  $("#post-todos").onclick = () => exportar(null);
+  dlg.onclose = () => { if (timer) { clearTimeout(timer); salvar(); } };
+  contar();
+  dlg.showModal();
 }
 
 // Refazer só algumas falas de um vídeo: escolhe no diálogo, ouve o trecho no próprio vídeo.
@@ -1169,6 +1204,7 @@ function ligar() {
 
   $("#abrir-pasta").onclick = () => enviarJSON("/api/abrir-pasta", "POST", { projeto: S.projeto }).catch((e) => aviso(e.message, true));
   $("#refazer-pedaco").onclick = abrirPedaco;
+  $("#postar").onclick = abrirPost;
   $("#outro-gameplay").onclick = () => gerar({ refazer: "video", episodios: [S.vid] });
   $("#trocar-voz").onclick = () => gerar({ refazer: "narracao", episodios: [S.vid], opcoes: { ...S.op, voz: $("#voz-troca").value, voz_explicita: true } });
 }

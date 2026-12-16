@@ -205,6 +205,7 @@
           <button class="btn peq" id="outro-gameplay">Outro gameplay</button>
         </div>
         <div class="acoes-video">
+          <button class="btn peq pri" id="postar" title="Legenda com hashtags e o vídeo pronto para o TikTok, Reels ou Shorts">Postar…</button>
           <button class="btn peq" id="refazer-pedaco" title="Uma fala saiu estranha? Narre de novo só ela">Refazer um pedaço</button>
         </div>
         <div class="acoes-video">
@@ -350,6 +351,20 @@
   </form>
 </dialog>
 
+<dialog class="dialogo" id="dlg-post" aria-labelledby="dlg-post-titulo">
+  <form method="dialog" class="dialogo-corpo">
+    <h2 id="dlg-post-titulo">Postar no TikTok, Reels ou Shorts</h2>
+    <div class="dica" style="margin: -8px 0 12px">O vídeo já sai no formato certo (vertical 1080×1920, volume de rede social). Edite a legenda à vontade: ela fica salva. Exportar junta vídeo, legenda e capa numa pasta, prontos para mandar para o celular.</div>
+    <textarea class="campo post-texto" id="post-texto" rows="9" aria-label="Legenda do post"></textarea>
+    <div class="post-info"><span class="dica" id="post-conta"></span><button type="button" class="link" id="post-sugerida">Voltar ao texto sugerido</button></div>
+    <div class="dialogo-pe">
+      <button type="button" class="btn" id="post-copiar">Copiar legenda</button>
+      <span style="flex: 1"></span>
+      <button type="button" class="btn" id="post-todos">Exportar todas as partes</button>
+      <button type="button" class="btn pri" id="post-exportar">Exportar esta parte</button>
+    </div>
+  </form>
+</dialog>
 <dialog class="dialogo" id="dlg-pedaco" aria-labelledby="dlg-pedaco-titulo">
   <form method="dialog" class="dialogo-corpo">
     <h2 id="dlg-pedaco-titulo">Refazer um pedaço</h2>

@@ -79,3 +79,6 @@ video:
 
 avisos:
   notificacao: true      # aviso do Windows quando roteiros ou vídeos ficam prontos (ou dão erro)
+
+postar:
+  hashtags: "#estudos #resumo #aprendanotiktok #fyp"   # vão no fim da legenda do post de todo vídeo

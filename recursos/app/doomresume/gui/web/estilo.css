@@ -429,3 +429,10 @@ label.btn.desligado { opacity: .45; pointer-events: none; }
 .pedaco .txt { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.35; }
 .pedaco.marcada .txt { color: var(--acc); font-weight: 600; }
 .pedaco .tocar { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--accbg); color: var(--acc); cursor: pointer; }
+
+/* postar (tela Vídeos) */
+.post-texto { width: 100%; min-height: 190px; resize: vertical; font: inherit; font-size: 13.5px; line-height: 1.45; }
+.post-info { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+.post-info .alerta { color: var(--erro); }
+.link { border: 0; background: none; color: var(--acc); cursor: pointer; font: inherit; font-size: 12.5px; padding: 0; }
+.link:hover { text-decoration: underline; }

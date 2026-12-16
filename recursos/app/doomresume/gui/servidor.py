@@ -354,6 +354,19 @@ def info_projeto(p: Path) -> dict:
     }
 
 
+def abrir_no_explorer(alvo: Path) -> None:
+    alvo.mkdir(parents=True, exist_ok=True)
+    try:
+        if sys.platform == "win32":
+            os.startfile(str(alvo))  # noqa: S606 - abre o Explorer
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(alvo)])
+        else:
+            subprocess.Popen(["xdg-open", str(alvo)])
+    except OSError:
+        pass  # sem gerenciador de arquivos: a pasta foi criada do mesmo jeito
+
+
 def ep_da_pasta(p: Path, n: int) -> Path:
     return p / f"ep{n:02d}"
 
@@ -795,14 +808,37 @@ def criar_app() -> FastAPI:
             alvo = pasta_projeto(ab.projeto) / "videos"
             if not alvo.is_dir():
                 alvo = alvo.parent
-        alvo.mkdir(parents=True, exist_ok=True)
-        if sys.platform == "win32":
-            os.startfile(str(alvo))  # noqa: S606 - abre o Explorer
-        elif sys.platform == "darwin":
-            subprocess.Popen(["open", str(alvo)])
-        else:
-            subprocess.Popen(["xdg-open", str(alvo)])
+        abrir_no_explorer(alvo)
         return {"ok": True}
+
+    # ---- postar no TikTok / Reels / Shorts: legenda do post e exportação
+    def _fixas() -> str:
+        return str((carregar().get("postar") or {}).get("hashtags") or "")
+
+    @app.get("/api/projetos/{nome}/post/{n}")
+    def ver_post(nome: str, n: int):
+        from .. import postagem
+        texto, editada = postagem.ler_legenda(pasta_projeto(nome), n, _fixas())
+        return {"texto": texto, "editada": editada, "limite": postagem.LIMITE,
+                "padrao": postagem.legenda_padrao(pasta_projeto(nome), n, _fixas())}
+
+    @app.put("/api/projetos/{nome}/post/{n}")
+    def salvar_post(nome: str, n: int, dados: dict):
+        from .. import postagem
+        postagem.salvar_legenda(pasta_projeto(nome), n, str(dados.get("texto") or ""))
+        return {"ok": True}
+
+    @app.post("/api/projetos/{nome}/exportar")
+    def exportar(nome: str, dados: Optional[dict] = None):
+        from .. import postagem
+        dados = dados or {}
+        eps = [int(e) for e in (dados.get("episodios") or [])] or None
+        destino, feitos = postagem.exportar(pasta_projeto(nome), eps, _fixas())
+        if not feitos:
+            raise HTTPException(400, "Nenhum vídeo pronto para exportar ainda.")
+        if dados.get("abrir", True):
+            abrir_no_explorer(destino)
+        return {"pasta": str(destino), "videos": feitos}
 
     @app.post("/api/voz/amostra")
     def amostra(a: Amostra):

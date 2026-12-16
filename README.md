@@ -61,6 +61,8 @@ O passo a passo completo, com os comandos, está em **[recursos/docs/INSTALACAO_
 
 Para gerar sem revisar, use **⚡ Gerar rápido** na tela Novo material.
 
+**Vários materiais de uma vez:** arraste vários arquivos (ou escolha vários) na tela Novo material. Cada um entra na fila com as opções da tela e é gerado um depois do outro. Qualquer pedido feito enquanto algo está rodando também entra na fila. Quando cada um termina, aparece um aviso do Windows (dá para desligar com `avisos: notificacao: false` no `config.yaml`).
+
 > Uma apostila de uns 35 mil caracteres leva cerca de 10 minutos para virar roteiro com o Qwen3 14B. A narração e a montagem levam segundos por vídeo.
 
 ## As telas
@@ -69,8 +71,8 @@ Para gerar sem revisar, use **⚡ Gerar rápido** na tela Novo material.
 |---|---|
 | **Novo material** | Arrastar o material, escolher um dos **Favoritos** e gerar. Em **Opções avançadas** (fechadas por padrão, com um resumo do que está valendo) ficam o modelo de IA, o formato (série ou vídeo único), a quantidade de vídeos, a voz, a personalidade, a velocidade da fala, o gameplay, a música e as instruções livres para o roteiro. |
 | **Roteiros** | Aba **Texto**: editar as falas, mudar a ordem (arrastando ou com Alt + setas) e ouvir uma fala. Aba **Imagens**: escolher a imagem de cada fala, com miniatura, aviso de imagem faltando, sugestões e envio na hora. Tudo é salvo sozinho, e só o que mudou é narrado de novo. |
-| **Gerando** | Etapas, tempo e registro ao vivo, com botão de parar. |
-| **Vídeos** | Assistir no formato de celular, trocar o gameplay ou a voz de uma parte só e abrir a pasta. |
+| **Gerando** | Etapas, tempo e registro ao vivo, com botão de parar. Embaixo, a **fila** (tirar um item ou **Parar tudo**) e os trabalhos terminados, com atalho para ver o resultado. |
+| **Vídeos** | Assistir no formato de celular, trocar o gameplay ou a voz de uma parte só e abrir a pasta. **Refazer um pedaço** narra de novo só as falas que saíram estranhas (com a mesma voz). **Postar…** mostra a legenda do post com hashtags (editável, fica salva) e exporta vídeo, legenda e capa para `saida\<material>\postar\`. |
 | **Personalidades** | Perfis prontos (tsundere, vovô rabugento...) e os seus, montados com traços, emoção, intensidade, ritmo, gírias, humor e bordão. A personalidade muda o jeito de escrever e de falar, nunca o conteúdo. |
 | **Vozes** | Preparar o motor de vozes, ouvir o banco de vozes, criar uma voz pela descrição ou clonar de uma gravação de 10 a 30 s (só de quem autorizou). |
 | **Biblioteca** | Abas **Gameplay** (miniatura, prévia ao passar o mouse, duração), **Músicas** (ouvir) e **Imagens**. Adicione arquivos pelo botão ou arrastando para a janela, apague, ou desligue a chavinha para um gameplay ou música sair do sorteio sem apagar. |
@@ -108,7 +110,7 @@ O que é seu (vídeos, vozes, gameplay, modelos, estilos, favoritos, `biblioteca
 
 ## Configurações
 
-A maior parte se ajusta pelas telas. O resto (tamanho e cor da legenda, volume da música, duração dos vídeos, modelo do Whisper...) está explicado em `recursos\app\config_padrao.yaml`.
+A maior parte se ajusta pelas telas. O resto (tamanho e cor da legenda, volume da música, duração dos vídeos, modelo do Whisper, hashtags fixas dos posts, aviso do Windows...) está explicado em `recursos\app\config_padrao.yaml`.
 
 Não edite esse arquivo, porque ele é substituído nas atualizações. Para mudar algo, copie a linha, com o nome da seção, para `recursos\config.yaml` e troque o valor lá:
 
@@ -192,6 +194,8 @@ recursos\app\
 │   ├── roteirista.py      resumo → plano da série → roteiros
 │   ├── favoritos.py       estilos de roteiro e os 3 favoritos
 │   ├── biblioteca.py      gameplay, músicas e imagens: ligados/desligados, miniaturas, duração
+│   ├── postagem.py        legenda do post com hashtags e exportação para postar
+│   ├── avisos.py          aviso do Windows quando um trabalho termina
 │   ├── personalidades.py  traços, emoções e perfis do narrador
 │   ├── vozes.py           banco de vozes
 │   ├── tts\               motores de voz: qwen, kokoro, piper, espeak (teste)
@@ -218,7 +222,7 @@ python recursos\app\tests\teste_vozes_perfis.py    # banco de vozes e personalid
 python recursos\app\tests\teste_instalacao.py      # instalador do motor de vozes
 python recursos\app\tests\teste_organizacao.py     # pastas, config e atualização
 python recursos\app\tests\teste_revisao.py         # correções da revisão 0.3.1
-python recursos\app\tests\teste_etapa2.py          # favoritos, abas de Roteiros, Verificar o PC e Biblioteca
+python recursos\app\tests\teste_etapa2.py          # favoritos, Roteiros, Verificar o PC, Biblioteca, fila, refazer fala, postar
 ```
 
 ### Publicar uma versão
