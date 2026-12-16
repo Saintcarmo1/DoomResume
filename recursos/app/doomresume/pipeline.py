@@ -17,8 +17,21 @@ from .leitura import extrair_texto
 from .modelos import Palavra, Roteiro
 from .montagem import montar
 from .roteirista import Roteirista, ler_json, salvar_json
-from .tts import criar_motor, narrar_roteiro
+from .tts import criar_motor, narrar_roteiro, precisa_renarrar
 from .visuals import criar_provedor
+
+
+def invalidar_episodio(pasta: Path, n: int) -> None:
+    """O roteiro do episódio n mudou: a narração, as legendas e o vídeo dele precisam ser refeitos."""
+    ep = pasta / f"ep{n:02d}"
+    for nome in ("roteiro_tempos.json", "narracao.wav", "palavras.json", "legendas.ass"):
+        (ep / nome).unlink(missing_ok=True)
+    apagar_video(pasta, n)
+
+
+def apagar_video(pasta: Path, n: int) -> None:
+    for v in (pasta / "videos").glob(f"{n:02d} - *.mp4"):
+        v.unlink(missing_ok=True)
 
 
 def slug(txt: str, limite: int = 50) -> str:
@@ -63,6 +76,14 @@ class Pipeline:
 
         escritor = Roteirista(self.cfg, self.log)
         escritor.llm.verificar()
+        if refazer:
+            # Roteiros novos: as narrações e vídeos antigos (e episódios que o plano novo não tem mais)
+            # não podem ser reaproveitados.
+            for arq in pasta_rot.glob("ep*.json"):
+                arq.unlink()
+            for n in range(1, 100):
+                if (self.pasta / f"ep{n:02d}").exists() or any((self.pasta / "videos").glob(f"{n:02d} - *.mp4")):
+                    invalidar_episodio(self.pasta, n)
         texto_arq = self.pasta / "texto.txt"
         if refazer or not texto_arq.exists():
             self.log(f"Lendo {self.material.name}...")
@@ -91,6 +112,7 @@ class Pipeline:
             if refazer or not arq.exists():
                 self.log(f"Escrevendo roteiro {i + 1}/{len(plano['episodios'])}...")
                 salvar_json(arq, escritor.escrever(plano, i).para_dict())
+                invalidar_episodio(self.pasta, i + 1)
             roteiros.append(Roteiro.de_dict(ler_json(arq)))
         escritor.liberar()
         return roteiros
@@ -101,20 +123,27 @@ class Pipeline:
         for r in roteiros:
             ep = self.pasta / f"ep{r.numero:02d}"
             tempos = ep / "roteiro_tempos.json"
-            if not self._refazer("narracao") and tempos.exists() and (ep / "narracao.wav").exists():
-                dados = ler_json(tempos)
+            dados = ler_json(tempos) if tempos.exists() and (ep / "narracao.wav").exists() else None
+            if dados and not self._refazer("narracao") and precisa_renarrar(self.cfg, dados.get("voz")):
+                self.log(f"Vídeo {r.numero}: a voz mudou desde a última narração, narrando de novo.")
+                dados = None
+            if dados and not self._refazer("narracao"):
                 r.falas = Roteiro.de_dict(dados["roteiro"]).falas
                 duracoes[r.numero] = dados["duracao"]
             else:
                 pendentes.append(r)
         if pendentes:
             self.log(f"Carregando voz ({self.cfg.narracao.motor})...")
-            motor = criar_motor(self.cfg)
+            motor = criar_motor(self.cfg, self.log)
             for r in pendentes:
                 ep = self.pasta / f"ep{r.numero:02d}"
                 self.log(f"Narrando vídeo {r.numero}...")
                 d = narrar_roteiro(motor, r, ep / "narracao.wav", float(self.cfg.narracao.pausa_entre_falas))
-                salvar_json(ep / "roteiro_tempos.json", {"duracao": d, "roteiro": r.para_dict()})
+                salvar_json(ep / "roteiro_tempos.json",
+                            {"duracao": d, "voz": motor.assinatura, "roteiro": r.para_dict()})
+                # narração nova: legendas e vídeo desse episódio saem de novo
+                (ep / "palavras.json").unlink(missing_ok=True)
+                apagar_video(self.pasta, r.numero)
                 duracoes[r.numero] = d
                 self.log(f"   {d:.1f}s de narração")
             motor.liberar()

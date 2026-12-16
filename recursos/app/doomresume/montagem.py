@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import random
+import re
 import shutil
 import subprocess
 from functools import lru_cache
@@ -45,9 +46,18 @@ def achar_imagem(chave: str, pasta: Path) -> Path | None:
         return None
     candidatas = [p for p in pasta.iterdir() if p.suffix.lower() in EXT_IMG]
     exatas = [p for p in candidatas if normalizar(p.stem) == chave]
-    parciais = [p for p in candidatas if chave in normalizar(p.stem) or normalizar(p.stem) in chave]
-    escolha = exatas or parciais
+    # "chocado_2.png", "gato chocado.jpg": a chave é uma das palavras do nome do arquivo
+    por_palavra = [p for p in candidatas if chave in _palavras(p.stem)]
+    # pedaço do nome só vale com 4+ letras (senão "ok.png" aparecia em "rocket", "a.png" em tudo)
+    parciais = [p for p in candidatas
+                if min(len(chave), len(normalizar(p.stem))) >= 4
+                and (chave in normalizar(p.stem) or normalizar(p.stem) in chave)]
+    escolha = exatas or por_palavra or parciais
     return random.choice(escolha) if escolha else None
+
+
+def _palavras(nome: str) -> set[str]:
+    return {normalizar(w) for w in re.split(r"[\s_\-.]+", nome) if normalizar(w)}
 
 
 def montar(roteiro: Roteiro, fundo: Fundo, narracao: Path, legendas: Path, duracao: float,

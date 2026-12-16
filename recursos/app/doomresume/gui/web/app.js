@@ -81,8 +81,11 @@ async function carregarSistema(primeira = false) {
   const vram = $("#vram");
   vram.hidden = !s.gpu;
   if (s.gpu) vram.textContent = `VRAM ${(s.gpu.usado_mb / 1024).toFixed(1).replace(".", ",")} / ${Math.round(s.gpu.total_mb / 1024)} GB`;
-  if (primeira) desenharOpcoes();
+  // Vozes, estilos ou modelos mudaram (ex.: acabou de criar as vozes): redesenha as opções.
+  const assinatura = JSON.stringify([s.vozes, s.estilos, s.modelos]);
+  if (primeira || assinatura !== S.assinaturaSistema) desenharOpcoes();
   else desenharInfosAssets();
+  S.assinaturaSistema = assinatura;
 }
 
 async function carregarProjetos() {
@@ -131,6 +134,8 @@ function desenharOpcoes() {
   $("#modelo").innerHTML = modelos.map((m) => `<option ${m === op.modelo ? "selected" : ""}>${esc(m)}</option>`).join("");
   pilulas($("#estilos"), s.estilos.map((e) => [e, nomeEstilo(e)]), op.estilo, (v) => { op.estilo = v; desenharOpcoes(); });
   pilulas($("#modos"), [["serie", "Série de vídeos"], ["unico", "Vídeo único"]], op.modo, (v) => { op.modo = v; desenharOpcoes(); });
+  // A voz salva pode não existir mais (ou ainda não ter sido criada): fica com a primeira pronta.
+  if (s.vozes.length && !s.vozes.some((v) => v.id === op.voz)) op.voz = s.vozes[0].id;
   $("#ouvir").hidden = !s.vozes.length;
   if (!s.vozes.length) {
     $("#vozes").innerHTML = `<span class="dica">Vozes novas ainda não criadas: usando a voz reserva (Kokoro)</span><button class="btn peq" data-ir="vozes">Criar vozes</button>`;
@@ -148,13 +153,52 @@ function desenharOpcoes() {
   const n = parseInt(op.episodios, 10);
   $("#qtd").textContent = op.modo === "unico" ? "1 vídeo longo" : n > 0 ? `${n} vídeo${n > 1 ? "s" : ""}` : "Automático";
   $("#menos").disabled = $("#mais").disabled = op.modo === "unico";
-  $("#velocidade").value = op.velocidade;
-  $("#vel-txt").textContent = `${Number(op.velocidade).toFixed(2).replace(".", ",")}×`;
+  desenharVelocidade();
   $("#musica").classList.toggle("on", !!op.musica);
   $("#musica").setAttribute("aria-checked", String(!!op.musica));
-  $("#voz-troca").innerHTML = s.vozes.map((v) => `<option value="${v.id}" ${v.id === op.voz ? "selected" : ""}>${esc(v.nome)}</option>`).join("");
+  $("#voz-troca").innerHTML = s.vozes.map((v) => `<option value="${esc(v.id)}" ${v.id === op.voz ? "selected" : ""}>${esc(v.nome)}</option>`).join("");
   desenharInfosAssets();
   desenharEstimativa();
+}
+
+// Com uma personalidade escolhida, a velocidade (e talvez a voz) vêm dela: a tela mostra isso
+// em vez de deixar o controle parecendo que funciona.
+const perfilAtivo = () => todosPerfis().find((p) => p.id === S.op.perfil) || null;
+let previaPerfilAtivo = { id: null, dados: null };
+
+async function compilarPerfilAtivo() {
+  const p = perfilAtivo();
+  if (!p) return null;
+  if (previaPerfilAtivo.id !== p.id) {
+    try { previaPerfilAtivo = { id: p.id, dados: await enviarJSON("/api/personalidades/previa", "POST", p) }; }
+    catch (_) { return null; }
+  }
+  return previaPerfilAtivo.dados;
+}
+
+async function desenharVelocidade() {
+  const op = S.op, p = perfilAtivo();
+  const slider = $("#velocidade"), txt = $("#vel-txt"), dica = $("#perfil-dica");
+  slider.disabled = !!p;
+  if (!p) {
+    slider.value = op.velocidade;
+    txt.textContent = `${Number(op.velocidade).toFixed(2).replace(".", ",")}×`;
+    txt.title = "";
+    $("#perfil-dica-linha").hidden = true;
+    return;
+  }
+  const c = await compilarPerfilAtivo();
+  if ((perfilAtivo() || {}).id !== p.id) return; // trocou de novo enquanto calculava
+  const vel = c && c.velocidade ? Number(c.velocidade) : op.velocidade;
+  slider.value = vel;
+  txt.textContent = `${vel.toFixed(2).replace(".", ",")}×`;
+  txt.title = `Definida pelo ritmo da personalidade "${p.nome}"`;
+  if (dica) {
+    const voz = p.voz && S.sistema.vozes.find((v) => v.id === p.voz);
+    $("#perfil-dica-linha").hidden = false;
+    dica.textContent = `Com "${p.nome}", a velocidade vem do ritmo da personalidade`
+      + (voz ? ` e a voz usada é ${voz.nome}.` : ".");
+  }
 }
 
 function desenharInfosAssets() {
@@ -324,8 +368,8 @@ async function terminou(t) {
   await carregarProjetos();
   carregarSistema();
   if (t.estado === "pronto") aviso(t.tipo === "vozes" ? "Vozes criadas!" : t.tipo === "roteiro" ? "Roteiros prontos! Dá uma revisada." : "Vídeos prontos!");
+  if (t.estado === "erro") aviso("Deu erro. Veja o registro.", true);
   if (t.tipo === "vozes" && S.tela === "vozes") carregarVozes();
-  else if (t.estado === "erro") aviso("Deu erro. Veja o registro.", true);
   if (S.tela === "roteiros") desenharRoteiros();
   if (S.tela === "videos") desenharVideos();
 }
@@ -453,8 +497,13 @@ function ligar() {
   $("#ouvir").onclick = async () => {
     const b = $("#ouvir");
     b.disabled = true;
+    aviso("Gerando a amostra… na primeira vez pode levar 1 minuto.");
     try {
-      const r = await enviarJSON("/api/voz/amostra", "POST", { voz: S.op.voz, velocidade: S.op.velocidade });
+      // Igual ao vídeo: com personalidade, usa a voz, a emoção e o ritmo dela.
+      const p = perfilAtivo(), c = p ? await compilarPerfilAtivo() : null;
+      const r = await enviarJSON("/api/voz/amostra", "POST", {
+        voz: (p && p.voz) || S.op.voz, velocidade: (c && c.velocidade) || S.op.velocidade, emocao: (c && c.emocao) || null,
+      });
       const audio = $("#audio-amostra");
       audio.src = URL.createObjectURL(await r.blob());
       audio.play();
@@ -462,7 +511,7 @@ function ligar() {
     b.disabled = false;
   };
   $("#instrucoes").oninput = (e) => (S.op.instrucoes = e.target.value);
-  $("#perfil").onchange = (e) => (S.op.perfil = e.target.value);
+  $("#perfil").onchange = (e) => { S.op.perfil = e.target.value; desenharVelocidade(); };
   ligarPersonalidades();
   ligarVozes();
   $("#escrever").onclick = () => escrever(true);
@@ -478,7 +527,7 @@ function ligar() {
 
   $("#abrir-pasta").onclick = () => enviarJSON("/api/abrir-pasta", "POST", { projeto: S.projeto }).catch((e) => aviso(e.message, true));
   $("#outro-gameplay").onclick = () => gerar({ refazer: "video", episodios: [S.vid] });
-  $("#trocar-voz").onclick = () => gerar({ refazer: "narracao", episodios: [S.vid], opcoes: { ...S.op, voz: $("#voz-troca").value } });
+  $("#trocar-voz").onclick = () => gerar({ refazer: "narracao", episodios: [S.vid], opcoes: { ...S.op, voz: $("#voz-troca").value, voz_explicita: true } });
 }
 
 async function iniciar() {
@@ -575,6 +624,7 @@ const NIVEL_3 = ["nenhum", "um pouco", "bastante", "o tempo todo"];
 
 async function carregarPersonalidades() {
   try { P.dados = await api("/api/personalidades"); } catch (_) { P.dados = { disponivel: false }; }
+  previaPerfilAtivo = { id: null, dados: null }; // um perfil pode ter sido editado
   desenharSelectPerfil();
 }
 
@@ -589,6 +639,7 @@ function desenharSelectPerfil() {
   sel.closest(".linha").hidden = !perfis.length;
   sel.innerHTML = `<option value="">Nenhuma (só o estilo)</option>` + perfis.map((p) =>
     `<option value="${esc(p.id)}" ${p.id === S.op.perfil ? "selected" : ""}>${esc((p.emoji ? p.emoji + " " : "") + p.nome)}</option>`).join("");
+  if (S.sistema) desenharVelocidade();
 }
 
 function emocoes() {
@@ -785,7 +836,11 @@ async function carregarVozes() {
       : `<button class="btn peq pri" data-refazer="${esc(v.nome)}">Criar esta voz</button>`}</div></div>`).join("");
   const g = $("#grade-vozes");
   g.querySelectorAll("[data-ouvir]").forEach((b) => (b.onclick = () => { const a = $("#audio-amostra"); a.src = b.dataset.ouvir + "?t=" + Date.now(); a.play(); }));
-  g.querySelectorAll("[data-usar]").forEach((b) => (b.onclick = () => { S.op.voz = b.dataset.usar; desenharOpcoes(); carregarVozes(); aviso("Voz escolhida para os próximos vídeos."); }));
+  g.querySelectorAll("[data-usar]").forEach((b) => (b.onclick = () => {
+    S.op.voz = b.dataset.usar;
+    enviarJSON("/api/preferencias", "POST", { voz: S.op.voz }).catch(() => {});
+    desenharOpcoes(); carregarVozes(); aviso("Voz escolhida para os próximos vídeos.");
+  }));
   g.querySelectorAll("[data-refazer]").forEach((b) => (b.onclick = () => acaoVoz(b, `/api/vozes/${encodeURIComponent(b.dataset.refazer)}/refazer`, {})));
   // Sem o motor instalado, criar/clonar não funciona: os botões esperam o passo 1.
   const semMotor = "Instale o motor de vozes primeiro (no topo da página).";
