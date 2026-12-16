@@ -1,0 +1,133 @@
+"""Monta o vídeo final com FFmpeg: fundo + imagens/memes + legendas + narração + música."""
+from __future__ import annotations
+
+import random
+import shutil
+import subprocess
+from functools import lru_cache
+from pathlib import Path
+
+from .alinhamento import normalizar
+from .config import APP, Secao, caminho
+from .modelos import Roteiro
+from .visuals import Fundo
+
+EXT_IMG = {".png", ".jpg", ".jpeg", ".webp"}
+EXT_AUDIO = {".mp3", ".wav", ".ogg", ".m4a", ".flac"}
+
+
+@lru_cache(maxsize=1)
+def _encoders() -> str:
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True)
+    return r.stdout
+
+
+def _nvenc_funciona() -> bool:
+    if "h264_nvenc" not in _encoders():
+        return False
+    r = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=256x256:d=0.1",
+                        "-c:v", "h264_nvenc", "-f", "null", "-"], capture_output=True)
+    return r.returncode == 0
+
+
+def args_encoder(cfg: Secao) -> list[str]:
+    enc, q = cfg.video.encoder, str(cfg.video.qualidade)
+    if enc == "auto":
+        enc = "h264_nvenc" if _nvenc_funciona() else "libx264"
+    if enc == "h264_nvenc":
+        return ["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", q, "-b:v", "0"]
+    return ["-c:v", "libx264", "-preset", "medium", "-crf", q]
+
+
+def achar_imagem(chave: str, pasta: Path) -> Path | None:
+    chave = normalizar(chave)
+    if not chave or not pasta.exists():
+        return None
+    candidatas = [p for p in pasta.iterdir() if p.suffix.lower() in EXT_IMG]
+    exatas = [p for p in candidatas if normalizar(p.stem) == chave]
+    parciais = [p for p in candidatas if chave in normalizar(p.stem) or normalizar(p.stem) in chave]
+    escolha = exatas or parciais
+    return random.choice(escolha) if escolha else None
+
+
+def montar(roteiro: Roteiro, fundo: Fundo, narracao: Path, legendas: Path, duracao: float,
+           cfg: Secao, destino: Path, semente: int | None = None) -> Path:
+    rng = random.Random(semente)
+    pasta_ep = legendas.parent
+    W, H = int(cfg.video.largura), int(cfg.video.altura)
+
+    entradas: list[list[str]] = list(fundo.entradas)
+    filtros = [fundo.filtro.format(*range(len(fundo.entradas)))]
+    v = "fundo"
+
+    # Imagens/memes que aparecem durante as falas
+    if cfg.imagens.ativado:
+        pasta_img = caminho(cfg.imagens.pasta)
+        faltando = []
+        for k, fala in enumerate(roteiro.falas):
+            if not fala.imagem:
+                continue
+            img = achar_imagem(fala.imagem, pasta_img)
+            if img is None:
+                faltando.append(fala.imagem)
+                continue
+            idx = len(entradas)
+            entradas.append(["-loop", "1", "-t", f"{duracao + 0.5:.2f}", "-i", str(img)])
+            ini, fim = fala.inicio, min(fala.fim, fala.inicio + float(cfg.imagens.duracao_max))
+            larg, alt = int(cfg.imagens.largura), int(cfg.imagens.altura_max)
+            y = int(H * float(cfg.imagens.altura))
+            filtros.append(f"[{idx}:v]scale={larg}:{alt}:force_original_aspect_ratio=decrease,"
+                           f"format=rgba[img{k}]")
+            filtros.append(f"[{v}][img{k}]overlay=x=(W-w)/2:y={y}-h/2:"
+                           f"enable='between(t,{ini:.2f},{fim:.2f})'[v{k}]")
+            v = f"v{k}"
+        if faltando:
+            (pasta_ep / "imagens_faltando.txt").write_text(
+                "Imagens sugeridas pelo roteiro que não existem em recursos/imagens:\n"
+                + "\n".join(sorted(set(faltando))) + "\n", encoding="utf-8")
+
+    # Legendas (copiamos a fonte para a pasta do episódio e rodamos o ffmpeg lá dentro,
+    # assim o filtro não sofre com barras e "C:" de caminhos do Windows)
+    pasta_fontes = pasta_ep / "fontes"
+    pasta_fontes.mkdir(exist_ok=True)
+    for f in (APP / "fontes").glob("*.ttf"):
+        shutil.copy2(f, pasta_fontes / f.name)
+    filtros.append(f"[{v}]subtitles={legendas.name}:fontsdir=fontes[vfinal]")
+
+    # Áudio: narração + música baixinha + som do fundo (opcional)
+    idx_narr = len(entradas)
+    entradas.append(["-i", str(narracao.resolve())])
+    mix = [f"[{idx_narr}:a]aresample=48000,aformat=channel_layouts=stereo[narr]"]
+    rotulos = ["[narr]"]
+    if cfg.musica.ativado:
+        pasta_mus = caminho(cfg.musica.pasta)
+        musicas = sorted(p for p in pasta_mus.glob("*") if p.suffix.lower() in EXT_AUDIO) if pasta_mus.exists() else []
+        if musicas:
+            idx_mus = len(entradas)
+            entradas.append(["-stream_loop", "-1", "-i", str(rng.choice(musicas).resolve())])
+            mix.append(f"[{idx_mus}:a]volume={cfg.musica.volume},aresample=48000,"
+                       f"aformat=channel_layouts=stereo,afade=t=out:st={max(duracao - 1, 0):.2f}:d=1[mus]")
+            rotulos.append("[mus]")
+    if fundo.audio:
+        mix.append(f"[{fundo.audio}]aresample=48000,aformat=channel_layouts=stereo[fa]")
+        rotulos.append("[fa]")
+    mix.append(f"{''.join(rotulos)}amix=inputs={len(rotulos)}:duration=first:normalize=0,"
+               f"loudnorm=I={cfg.video.volume_lufs}:TP=-1.5:LRA=11,aresample=48000[afinal]")
+    filtros += mix
+
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-stats"]
+    for e in entradas:
+        cmd += [_absoluto(a) for a in e]
+    cmd += ["-filter_complex", ";".join(filtros), "-map", "[vfinal]", "-map", "[afinal]",
+            "-t", f"{duracao + 0.3:.2f}", "-r", str(cfg.video.fps), *args_encoder(cfg),
+            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+            str(destino.resolve())]
+    (pasta_ep / "ffmpeg_comando.txt").write_text(" ".join(f'"{c}"' if " " in c else c for c in cmd),
+                                                encoding="utf-8")
+    subprocess.run(cmd, cwd=pasta_ep, check=True)
+    return destino
+
+
+def _absoluto(arg: str) -> str:
+    p = Path(arg)
+    return str(p.resolve()) if p.suffix and p.exists() else arg
