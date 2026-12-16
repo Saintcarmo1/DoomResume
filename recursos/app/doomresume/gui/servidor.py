@@ -235,17 +235,18 @@ class Trabalho:
     def ocupado(self) -> bool:
         return bool(self.thread and self.thread.is_alive())
 
-    def iniciar(self, projeto: str, tipo: str, alvo, fila: bool = False) -> int | None:
+    def iniciar(self, projeto: str, tipo: str, alvo, fila: bool = False, chave: str = "") -> int | None:
         """Começa agora. Se já tem um rodando: com fila=True entra na fila e devolve a posição
         (1 = o próximo); sem fila, erro 409."""
         with self.trava:
             if self.ocupado():
                 if not fila:
                     raise HTTPException(409, "Já tem um trabalho rodando. Espere terminar ou pare ele.")
-                if any(f["projeto"] == projeto and f["tipo"] == tipo for f in self.fila) and projeto:
-                    raise HTTPException(409, "Esse material já está na fila.")
+                chave = chave or f"{projeto}|{tipo}"
+                if any(f["chave"] == chave for f in self.fila):
+                    raise HTTPException(409, "Esse pedido já está na fila.")
                 self.n += 1
-                self.fila.append({"id": self.n, "projeto": projeto, "tipo": tipo, "alvo": alvo})
+                self.fila.append({"id": self.n, "projeto": projeto, "tipo": tipo, "alvo": alvo, "chave": chave})
                 return len(self.fila)
             self._comecar(projeto, tipo, alvo)
             return None
@@ -636,6 +637,8 @@ def criar_app() -> FastAPI:
         if not dados:
             raise HTTPException(400, "Arquivo vazio.")
         pasta = pasta_saida() / slug(Path(nome).stem)
+        if trabalho.ocupado() and trabalho.projeto == pasta.name:
+            raise HTTPException(409, "Esse material está gerando agora. Espere terminar para mandar outra versão dele.")
         pasta.mkdir(parents=True, exist_ok=True)
         antigo = material_do_projeto(pasta)
         if antigo and (antigo.name != nome or antigo.read_bytes() != dados):
@@ -685,6 +688,8 @@ def criar_app() -> FastAPI:
     @app.put("/api/projetos/{nome}/roteiros/{n}")
     def salvar_roteiro(nome: str, n: int, dados: RoteiroEditado):
         p = pasta_projeto(nome)
+        if trabalho.ocupado() and trabalho.projeto == nome:
+            raise HTTPException(409, "Esse material está gerando agora. Sua edição fica guardada aqui e é salva quando terminar.")
         arq = p / "roteiros" / f"ep{n:02d}.json"
         atual = ler(arq)
         if not atual:
@@ -730,7 +735,9 @@ def criar_app() -> FastAPI:
                 pipe.refazer_falas(next(iter(so)), ped.falas)
             pipe.rodar(ped.so_roteiro)
 
-        posicao = trabalho.iniciar(ped.projeto, "roteiro" if ped.so_roteiro else "videos", alvo, fila=ped.fila)
+        chave = json.dumps([ped.projeto, ped.so_roteiro, refazer, sorted(so or []), sorted(ped.falas or []),
+                            ped.opcoes.model_dump() if hasattr(ped.opcoes, "model_dump") else ped.opcoes.dict()])
+        posicao = trabalho.iniciar(ped.projeto, "roteiro" if ped.so_roteiro else "videos", alvo, fila=ped.fila, chave=chave)
         return {**trabalho.resumo(), "posicao_na_fila": posicao}
 
     @app.get("/api/trabalho")

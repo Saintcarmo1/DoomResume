@@ -900,10 +900,16 @@ async function salvarAgora() {
     const botao = document.querySelector(`.ep[data-ep="${R.ep}"] span`);
     if (botao) botao.textContent = titulo;
   } catch (e) {
-    $("#salvo").textContent = "Não consegui salvar.";
-    aviso(e.message, true);
+    // ex.: esse material está gerando agora. A edição não se perde: tenta de novo daqui a pouco.
+    $("#salvo").textContent = `Ainda não salvo: ${e.message}`;
+    if (e.message !== ultimoErroSalvar) aviso(e.message, true);
+    ultimoErroSalvar = e.message;
+    timerSalvar = setTimeout(salvarAgora, 5000);
+    return;
   }
+  ultimoErroSalvar = "";
 }
+let ultimoErroSalvar = "";
 
 // ------------------------------------------------------------------ trabalho em andamento
 // Cada trabalho que termina vai para o histórico do servidor com um número. Os que já tinham
