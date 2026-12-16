@@ -72,7 +72,7 @@ Uma apostila de 20 páginas virando 8 vídeos deve levar uns 5 a 10 minutos: a m
 
 ## Interface (janela própria)
 
-Dê dois cliques em **`Abrir DoomResume.bat`** (ou rode `python interface.py`). Abre uma janela com tudo o que a linha de comando faz:
+Dê dois cliques em **`Abrir DoomResume.vbs`** (abre sem janela de terminal; o registro fica em `interface.log`). `Abrir DoomResume.bat` faz o mesmo, e `python interface.py` abre mostrando o terminal. Abre uma janela com tudo o que a linha de comando faz:
 
 - **Novo material:** arraste o PDF, escolha modelo, estilo, série ou vídeo único, quantidade, voz, personalidade, velocidade, música e escreva instruções livres para o roteiro.
 - **Roteiros:** edite cada fala e a imagem dela antes de gerar. Ao editar, só aquela parte é narrada de novo.

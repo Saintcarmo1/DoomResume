@@ -21,10 +21,24 @@ os.environ.setdefault("HF_HOME", str(RAIZ / "modelos" / "huggingface"))
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 
 # Aberto pelo pythonw (sem janela de terminal): o que seria impresso vai para interface.log.
-if sys.stdout is None or sys.stderr is None:
+SEM_TERMINAL = sys.stdout is None or sys.stderr is None
+if SEM_TERMINAL:
     _log = open(RAIZ / "interface.log", "a", encoding="utf-8", buffering=1)  # noqa: SIM115
     sys.stdout = sys.stdout or _log
     sys.stderr = sys.stderr or _log
+    print(f"\n===== {time.strftime('%d/%m/%Y %H:%M:%S')} =====")
+
+    # Sem terminal, cada ffmpeg/ffprobe abriria uma janelinha preta. Isso esconde todas.
+    if sys.platform == "win32":
+        import subprocess
+
+        _popen_init = subprocess.Popen.__init__
+
+        def _sem_janela(self, *a, **kw):
+            kw["creationflags"] = kw.get("creationflags", 0) | subprocess.CREATE_NO_WINDOW
+            _popen_init(self, *a, **kw)
+
+        subprocess.Popen.__init__ = _sem_janela
 
 
 def porta_livre(preferida: int) -> int:
@@ -79,4 +93,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception:
+        import traceback
+        traceback.print_exc()  # sem terminal, vai para interface.log
+        raise
