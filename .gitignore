@@ -11,3 +11,5 @@ modelos/
 # material de estudo do usuário
 *.pdf
 *.docx
+interface.json
+interface.log
