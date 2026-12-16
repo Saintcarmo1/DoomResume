@@ -8,6 +8,7 @@ Etapas (cada uma é uma chamada ao LLM local):
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Callable
 
@@ -119,25 +120,58 @@ class Roteirista:
             proximo = eps[indice + 1]["titulo"] if indice + 1 < total else "nenhum (este é o último)"
             contexto = (f"Este é o episódio {indice + 1} de {total} da série \"{plano['titulo_serie']}\". "
                         f"Episódios anteriores: {anteriores}. Próximo episódio: {proximo}.\n")
+        n_falas = max(6, round(palavras / 10))
         pedido = (
             f"{contexto}Escreva o roteiro narrado do vídeo \"{ep['titulo']}\".\n"
             f"Ele precisa ensinar estes pontos:\n- " + "\n- ".join(ep["pontos"]) + "\n\n"
-            f"Tamanho: cerca de {palavras} palavras no total (uns {segundos} segundos falados).\n"
-            "Divida em 'falas': cada fala é UMA frase curta (até ~20 palavras). "
-            "A primeira fala é o gancho. "
+            f"TAMANHO OBRIGATÓRIO: {palavras} palavras no total, divididas em {n_falas} falas "
+            f"(uns {segundos} segundos falados). Roteiro curto demais é inaceitável: desenvolva cada "
+            "ponto com exemplo, comparação besta e consequência.\n"
+            "Cada fala é UMA frase de 8 a 14 palavras. A primeira fala é o gancho. "
+            "Não use aspas nem parênteses.\n"
             "Em 'imagem' coloque UMA palavra-chave simples, sem acento, em minúsculas, de um meme ou "
             "imagem que combinaria com a fala (ex.: 'chocado', 'celula', 'dinheiro', 'explosao'), ou "
             "deixe vazio. Use imagem em no máximo uma a cada três falas.\n"
-            "O 'titulo' deve ser curto e chamativo (até 6 palavras)."
+            "O 'titulo' deve ser curto e chamativo (até 6 palavras), sem número de parte."
         )
         resp = self.llm.json(self.sistema, pedido, ESQUEMA_ROTEIRO)
-        falas = [Fala(texto=f["texto"].strip(), imagem=f.get("imagem", "").strip().lower())
-                 for f in resp["falas"] if f.get("texto", "").strip()]
-        return Roteiro(numero=indice + 1, total=total, titulo=resp.get("titulo") or ep["titulo"],
+        total_palavras = sum(len(f.get("texto", "").split()) for f in resp["falas"])
+        if total_palavras < palavras * 0.75:  # o modelo costuma encurtar: pede para expandir uma vez
+            self.log(f"   roteiro curto ({total_palavras} de {palavras} palavras), pedindo para expandir...")
+            atual = json.dumps(resp, ensure_ascii=False)
+            resp2 = self.llm.json(
+                self.sistema,
+                f"{pedido}\n\nEste foi o seu rascunho, com só {total_palavras} palavras:\n{atual}\n\n"
+                f"Reescreva EXPANDINDO para {palavras} palavras em {n_falas} falas, mantendo o mesmo estilo "
+                "e acrescentando explicações, exemplos e piadas sobre os mesmos pontos.",
+                ESQUEMA_ROTEIRO)
+            if sum(len(f.get("texto", "").split()) for f in resp2["falas"]) > total_palavras:
+                resp = resp2
+        falas = [Fala(texto=limpar_fala(f["texto"]), imagem=f.get("imagem", "").strip().lower())
+                 for f in resp["falas"] if limpar_fala(f.get("texto", ""))]
+        return Roteiro(numero=indice + 1, total=total,
+                       titulo=limpar_titulo(resp.get("titulo") or ep["titulo"]),
                        falas=falas, pontos=ep["pontos"])
 
     def liberar(self) -> None:
         self.llm.liberar_vram()
+
+
+ASPAS = "\"'“”‘’«»`´"
+
+
+def limpar_fala(texto: str) -> str:
+    """Tira aspas e parênteses (a voz lê esquisito e a legenda fica feia)."""
+    texto = re.sub(r"[()\[\]]", "", texto)
+    palavras = [w.strip(ASPAS) for w in texto.split()]
+    return " ".join(w for w in palavras if w)
+
+
+def limpar_titulo(titulo: str) -> str:
+    """Remove "Parte 1", "(parte 2 de 5)" etc. do título: o número da parte já aparece no vídeo."""
+    titulo = re.sub(r"[\s:,\-–—|]*\(?\s*parte\s*\d+(\s*(de|/)\s*\d+)?\s*\)?[\s:,\-–—|]*", " ",
+                    titulo, flags=re.IGNORECASE)
+    return limpar_fala(titulo).strip(" :-–—|") or titulo
 
 
 def salvar_json(caminho: Path, dados) -> None:

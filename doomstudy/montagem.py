@@ -111,7 +111,8 @@ def montar(roteiro: Roteiro, fundo: Fundo, narracao: Path, legendas: Path, durac
     if fundo.audio:
         mix.append(f"[{fundo.audio}]aresample=48000,aformat=channel_layouts=stereo[fa]")
         rotulos.append("[fa]")
-    mix.append(f"{''.join(rotulos)}amix=inputs={len(rotulos)}:duration=first:normalize=0[afinal]")
+    mix.append(f"{''.join(rotulos)}amix=inputs={len(rotulos)}:duration=first:normalize=0,"
+               f"loudnorm=I={cfg.video.volume_lufs}:TP=-1.5:LRA=11,aresample=48000[afinal]")
     filtros += mix
 
     cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-stats"]

@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .config import Secao
 from .modelos import Palavra, Roteiro
+from .roteirista import limpar_fala, limpar_titulo
 
 
 def _cor_ass(hexa: str) -> str:
@@ -71,7 +72,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     eventos = []
     if leg.titulo_no_inicio:
-        titulo = _escapar(roteiro.titulo.upper() if leg.maiusculas else roteiro.titulo)
+        titulo = limpar_titulo(roteiro.titulo)
+        titulo = _escapar(titulo.upper() if leg.maiusculas else titulo)
         if roteiro.total > 1:
             titulo = f"PARTE {roteiro.numero}/{roteiro.total}\\N{titulo}"
         eventos.append(f"Dialogue: 1,{_tempo(0)},{_tempo(min(3.0, duracao_total))},Titulo,,0,0,0,,"
@@ -81,7 +83,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     for gi, grupo in enumerate(grupos):
         fim_grupo = grupos[gi + 1][0].inicio if gi + 1 < len(grupos) else grupo[-1].fim + 0.3
         fim_grupo = max(fim_grupo, grupo[-1].fim)
-        textos = [_escapar(p.texto.upper() if leg.maiusculas else p.texto) for p in grupo]
+        textos = [_escapar(t.upper() if leg.maiusculas else t)
+                  for t in (limpar_fala(p.texto) or p.texto for p in grupo)]
         for wi, p in enumerate(grupo):
             ini = p.inicio if wi else grupo[0].inicio
             fim = grupo[wi + 1].inicio if wi + 1 < len(grupo) else fim_grupo

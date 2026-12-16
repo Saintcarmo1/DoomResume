@@ -30,12 +30,12 @@ legendas:
   whisper_modelo: small  # tiny, base, small, medium, large-v3
   dispositivo: cpu       # cpu já é rápido p/ vídeos curtos; "cuda" precisa do cuDNN 9 instalado
   fonte: Anton
-  tamanho: 140
+  tamanho: 165
   cor: "#FFFFFF"
   cor_destaque: "#FFE600" # palavra sendo falada
-  contorno: 9
+  contorno: 11
   max_palavras: 3
-  max_caracteres: 16
+  max_caracteres: 14
   altura: 0.60           # posição vertical (0 = topo, 1 = base)
   maiusculas: true
   titulo_no_inicio: true # mostra "PARTE 1: ..." nos primeiros segundos
@@ -64,3 +64,4 @@ video:
   fps: 30
   encoder: auto          # auto usa h264_nvenc na placa NVIDIA se disponível, senão libx264
   qualidade: 21
+  volume_lufs: -14       # volume final do áudio (padrão TikTok/Reels/Shorts)
