@@ -59,6 +59,7 @@
     <div class="status"><span class="luz" id="luz-ollama"></span><span id="txt-status">Conectando…</span></div>
     <button class="versao" id="versao" title="Procurar uma versão nova do DoomResume">
       <span id="versao-num">DoomResume</span><span aria-hidden="true">·</span><span class="versao-acao" id="versao-acao">Procurar atualizações</span></button>
+    <button class="versao credito" id="credito" title="github.com/Saintcarmo1 · licença MIT: livre para usar e compartilhar, mantendo o crédito">© 2026 Caio · <span class="versao-acao">GitHub</span></button>
   </div>
 </aside>
 
@@ -138,6 +139,7 @@
             <div class="linha"><span>Gameplay de fundo</span><span class="dica" id="gameplay-info"></span></div>
             <div class="linha"><span>Música de fundo</span><div class="valor"><span class="dica" id="musica-info"></span><button class="chave" id="musica" role="switch" aria-label="Música de fundo"></button></div></div>
             <div class="linha"><span>Uso do PC enquanto gera</span><div class="pilulas" id="desempenhos"></div></div>
+            <div class="linha"><label for="placa">Placa de vídeo</label><select class="campo" id="placa" style="width:auto"></select></div>
           </div>
         </div>
           </div>
@@ -433,6 +435,7 @@
     <div class="dialogo-pe">
       <label class="dica"><input type="checkbox" id="verificar-nao-mostrar"> Não abrir sozinho de novo</label>
       <span style="flex: 1"></span>
+      <button type="button" class="btn" id="autoteste" title="Testa de verdade cada peça (IA, fotos, voz, legendas) e gera um vídeo curto. Uns 5 a 15 minutos.">Teste completo</button>
       <button type="button" class="btn" id="verificar-de-novo">Verificar de novo</button>
       <button type="button" class="btn pri" id="verificar-fechar">Fechar</button>
     </div>

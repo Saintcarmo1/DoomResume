@@ -36,3 +36,9 @@ instalacao.log
 instalar_bibliotecas.pendente
 python.txt
 config.yaml
+
+# teste completo (Verificar o PC > Teste completo)
+autoteste/
+autoteste.log
+# o tutorial em PDF vai no git
+!docs/*.pdf

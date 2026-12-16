@@ -74,6 +74,14 @@ function desenharTopo() {
 }
 
 // ------------------------------------------------------------------ sistema e projetos
+// Trocar a placa troca os modelos padrão: guarda a escolha e pega o modelo novo do servidor.
+async function trocarPlaca(v) {
+  S.op.placa = v;
+  await enviarJSON("/api/preferencias", "POST", { placa: v }).catch(() => {});
+  const s = await api("/api/sistema").catch(() => null);
+  if (s) { S.sistema = s; S.op.modelo = s.padrao.modelo; }
+  desenharOpcoes();
+}
 async function carregarSistema(primeira = false) {
   try {
     S.sistema = await api("/api/sistema");
@@ -199,6 +207,15 @@ function desenharOpcoes() {
   pilulas($("#desempenhos"), [["leve", "Leve"], ["equilibrado", "Equilibrado"], ["maximo", "Máximo"]], op.desempenho, (v) => { op.desempenho = v; desenharOpcoes(); });
   const dicasDes = { leve: "Dá para usar o PC normalmente enquanto gera (fica mais lento).", equilibrado: "Gera rápido e deixa o PC respondendo.", maximo: "O mais rápido: o PC fica pesado enquanto gera." };
   $("#desempenhos").querySelectorAll("button").forEach((b) => (b.title = dicasDes[b.dataset.v]));
+  const placas = [["auto", "Automática (detecta a placa)"], ["3", "3 a 4 GB (mínimo)"], ["6", "6 GB"], ["8", "8 GB"],
+    ["12", "12 GB"], ["24", "24 GB ou mais"], ["personalizado", "Personalizado (config.yaml)"]];
+  const dicasPlaca = { auto: "Olha a memória da sua placa e escolhe sozinho.", "3": "Gemma 4 E2B e a voz 0.6B: o mínimo para rodar.",
+    "6": "Gemma 4 E4B e a voz 0.6B, mais leve.", "8": "Gemma 4 E4B e a voz 1.7B.", "12": "Gemma 4 12B e a voz 1.7B.",
+    "24": "Gemma 4 26B e a voz 1.7B: o melhor.", personalizado: "Não troca nada: vale o modelo escolhido acima e o recursos\\config.yaml." };
+  op.placa = placas.some(([v]) => v === String(op.placa)) ? String(op.placa) : "auto";
+  $("#placa").innerHTML = placas.map(([v, r]) => `<option value="${v}" ${v === op.placa ? "selected" : ""} title="${esc(dicasPlaca[v])}">${r}</option>`).join("");
+  $("#placa").title = dicasPlaca[op.placa];
+  $("#placa").onchange = (e) => trocarPlaca(e.target.value);
   op.quiz = op.quiz !== false;
   $("#quiz").classList.toggle("on", op.quiz);
   $("#quiz").setAttribute("aria-checked", String(op.quiz));
@@ -662,6 +679,14 @@ async function verificarPC(automatico = false) {
 function ligarVerificacao() {
   $("#verificar-pc").onclick = () => verificarPC(false);
   $("#verificar-de-novo").onclick = async () => { await verificarPC(false); carregarSistema(); };
+  $("#autoteste").onclick = async () => {
+    try {
+      S.trabalho = await enviarJSON("/api/autoteste", "POST", {});
+      $("#dlg-verificar").close();
+      ir("gerando");
+      desenharTrabalho();
+    } catch (e) { aviso(e.message); }
+  };
   $("#verificar-fechar").onclick = () => $("#dlg-verificar").close();
   $("#verificar-nao-mostrar").onchange = (e) => (e.target.checked ? localStorage.setItem("naoVerificar", "1") : localStorage.removeItem("naoVerificar"));
   const av = $("#avancadas");
@@ -1382,6 +1407,7 @@ function ligar() {
   $("#abrir-saida").onclick = () => enviarJSON("/api/abrir-pasta", "POST", {}).catch((e) => aviso(e.message, true));
   $("#atualizar").onclick = atualizarAgora;
   $("#versao").onclick = () => verificarAtualizacao(true);
+  $("#credito").onclick = () => enviarJSON("/api/abrir-link", "POST", { url: "https://github.com/Saintcarmo1" }).catch(() => {});
 
   const zona = $("#soltar");
   ["dragenter", "dragover"].forEach((n) => zona.addEventListener(n, (e) => { e.preventDefault(); zona.classList.add("arrastando"); }));

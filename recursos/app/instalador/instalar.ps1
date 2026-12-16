@@ -6,7 +6,14 @@
 # Verificar o PC, ou você: clique com o botão direito neste arquivo > Executar com o PowerShell.
 param(
     [switch]$SemAbrir,      # não abre o DoomResume no fim
-    [switch]$SemModelo      # não baixa o modelo de texto (gemma4:12b, uns 8 GB)
+    [switch]$SemModelo,     # não baixa o modelo de texto (o do perfil da placa: de 4 a 17 GB)
+    [switch]$SemAtalhoArea, # não cria o atalho na Área de trabalho (o do Menu Iniciar sempre é criado)
+    [string]$Placa = "",    # perfil da placa: auto, 3, 6, 8, 12, 24 ou personalizado (vazio = não mexe)
+    [string]$Modelo = "",   # personalizado: modelo do Ollama
+    [string]$Voz = "",      # personalizado: 1.7B ou 0.6B
+    [switch]$DesignCpu,     # personalizado: criar vozes no processador
+    [string]$Bundle = "",   # DoomResume-Setup: histórico git que veio junto, para o botão Atualizar
+    [string]$Commit = ""    # DoomResume-Setup: versão que foi instalada
 )
 $ErrorActionPreference = "Continue"
 $Host.UI.RawUI.WindowTitle = "DoomResume - instalador"
@@ -21,7 +28,7 @@ function Log($msg, $cor = "Gray") {
     Write-Host $msg -ForegroundColor $cor
     Add-Content -Path $Registro -Value $msg -Encoding UTF8
 }
-function Passo($n, $msg) { Log ""; Log "[$n/7] $msg" "Cyan" }
+function Passo($n, $msg) { Log ""; Log "[$n/8] $msg" "Cyan" }
 
 function AtualizarPath {
     $m = [Environment]::GetEnvironmentVariable("Path", "Machine")
@@ -88,8 +95,25 @@ if (-not (Tem "ollama")) {
 $Pythonw = Join-Path (Split-Path $Python) "pythonw.exe"
 if (Test-Path $Pythonw) { Set-Content -Path (Join-Path $Recursos "python.txt") -Value $Pythonw -Encoding UTF8 }
 
-# 3. torch com a placa de vídeo (antes das outras bibliotecas, para o pip não pegar o que só usa a CPU)
-Passo 3 "Biblioteca de IA (torch) com a placa de vídeo"
+# 3. Código ligado ao GitHub (o botão Atualizar usa o git)
+Passo 3 "Ligando o DoomResume às atualizações"
+if ($Bundle -and (Test-Path $Bundle) -and (Tem "git")) {
+    Push-Location $Raiz
+    if (-not (Test-Path (Join-Path $Raiz ".git"))) {
+        git init -q -b main 2>&1 | Out-Null
+        git remote add origin "https://github.com/Saintcarmo1/doomstudy.git" 2>&1 | Out-Null
+    }
+    git fetch -q $Bundle "+HEAD:refs/remotes/origin/main" "+refs/tags/*:refs/tags/*" 2>&1 |
+        ForEach-Object { Add-Content -Path $Registro -Value $_ -Encoding UTF8 }
+    if ($Commit) { git reset -q $Commit 2>&1 | Out-Null } else { git reset -q origin/main 2>&1 | Out-Null }
+    git branch -q --set-upstream-to=origin/main main 2>&1 | Out-Null
+    Pop-Location
+    Remove-Item $Bundle -ErrorAction SilentlyContinue
+    Log "  OK"
+} elseif (Test-Path (Join-Path $Raiz ".git")) { Log "  Já ligado (clone git)." } else { Log "  Pulado." }
+
+# 4. torch com a placa de vídeo (antes das outras bibliotecas, para o pip não pegar o que só usa a CPU)
+Passo 4 "Biblioteca de IA (torch) com a placa de vídeo"
 $torch = & $Python -c "import torch; print(torch.__version__)" 2>$null
 if ($torch) {
     Log "  torch $torch já instalado: fica como está."
@@ -104,8 +128,8 @@ if ($torch) {
     }
 }
 
-# 4. Bibliotecas do DoomResume (o instalador do próprio app protege o torch com CUDA)
-Passo 4 "Bibliotecas do DoomResume"
+# 5. Bibliotecas do DoomResume (o instalador do próprio app protege o torch com CUDA)
+Passo 5 "Bibliotecas do DoomResume"
 Push-Location $App
 & $Python -m pip install --disable-pip-version-check --upgrade pip 2>&1 | Out-Null
 & $Python -c "import sys; sys.argv=['x']; from doomresume import instalacao as i; sys.exit(0 if i.instalar_requisitos() else 1)" 2>&1 | ForEach-Object { Log "  $_" }
@@ -113,8 +137,18 @@ $okPip = $LASTEXITCODE -eq 0
 Pop-Location
 if (-not $okPip) { Log "  Algumas bibliotecas não instalaram. O registro está em recursos\instalador.log." "Red" }
 
-# 5. Modelo de texto
-Passo 5 "Modelo de IA que escreve os roteiros"
+# 6. Perfil da placa de vídeo e modelo de texto
+Passo 6 "Perfil da placa de vídeo e modelo de IA"
+if ($Placa) {
+    $args_ = @("-m", "doomresume.desempenho", "--placa", $Placa)
+    if ($Modelo) { $args_ += @("--modelo", $Modelo) }
+    if ($Voz) { $args_ += @("--voz", $Voz) }
+    if ($DesignCpu) { $args_ += "--design-cpu" }
+    Push-Location $App
+    $perfil = & $Python @args_ 2>&1
+    Pop-Location
+    Log "  $perfil"
+}
 if ($SemModelo) { Log "  Pulado." } else {
     $ollama = (Get-Command "ollama" -ErrorAction SilentlyContinue).Source
     if (-not $ollama) { $ollama = Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama.exe" }
@@ -124,14 +158,14 @@ if ($SemModelo) { Log "  Pulado." } else {
         $lista = & $ollama list 2>$null
         if (-not $lista) { Start-Process $ollama -ArgumentList "serve" -WindowStyle Hidden; Start-Sleep 5; $lista = & $ollama list 2>$null }
         if ($lista -match [regex]::Escape($modelo)) { Log "  $modelo já baixado." } else {
-            Log "  Baixando $modelo (uns 8 GB, só na primeira vez)..."
+            Log "  Baixando $modelo (de 4 a 17 GB, conforme o perfil; só na primeira vez)..."
             & $ollama pull $modelo
         }
     } else { Log "  Ollama não encontrado: abra o Ollama uma vez e rode este instalador de novo." "Red" }
 }
 
-# 6. Permissões: a pasta inteira do DoomResume gravável pelo seu usuário (sem precisar de Administrador)
-Passo 6 "Permissões da pasta"
+# 7. Permissões: a pasta inteira do DoomResume gravável pelo seu usuário (sem precisar de Administrador)
+Passo 7 "Permissões da pasta"
 $usuario = "$env:USERDOMAIN\$env:USERNAME"
 icacls "$Raiz" /grant "${usuario}:(OI)(CI)M" /T /C /Q 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) {
@@ -140,12 +174,14 @@ if ($LASTEXITCODE -ne 0) {
 }
 Log "  OK"
 
-# 7. Atalhos com o ícone
-Passo 7 "Atalhos na Área de trabalho e no Menu Iniciar"
+# 8. Atalhos com o ícone
+Passo 8 "Atalhos na Área de trabalho e no Menu Iniciar"
 $exe = Join-Path $Raiz "DoomResume.exe"
 $icone = Join-Path $App "lancador\icone.ico"
 $shell = New-Object -ComObject WScript.Shell
-foreach ($pasta in @([Environment]::GetFolderPath("Desktop"), (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"))) {
+$pastas = @((Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"))
+if (-not $SemAtalhoArea) { $pastas += [Environment]::GetFolderPath("Desktop") }
+foreach ($pasta in $pastas) {
     $lnk = $shell.CreateShortcut((Join-Path $pasta "DoomResume.lnk"))
     $lnk.TargetPath = $exe
     $lnk.WorkingDirectory = $Raiz
