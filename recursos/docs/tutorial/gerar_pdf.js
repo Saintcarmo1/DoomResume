@@ -9,7 +9,7 @@ let pw; try { pw = require('playwright'); } catch { pw = require('/opt/node22/li
   await pg.waitForTimeout(500);
   await pg.pdf({ path: path.join(__dirname, '..', 'Tutorial DoomResume.pdf'), format: 'A4', printBackground: true,
     displayHeaderFooter: true, headerTemplate: '<span></span>',
-    footerTemplate: '<div style="font-size:8px;color:#888;width:100%;text-align:center">DoomResume 1.1 · <span class="pageNumber"></span>/<span class="totalPages"></span></div>',
+    footerTemplate: '<div style="font-size:8px;color:#888;width:100%;text-align:center">DoomResume 1.2 · <span class="pageNumber"></span>/<span class="totalPages"></span></div>',
     margin: { top: '16mm', bottom: '18mm', left: '15mm', right: '15mm' } });
   await b.close();
 })();

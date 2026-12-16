@@ -6,7 +6,7 @@
 
 <p align="center">
   Transforma material de estudo em vídeos curtos no estilo doomscrolling.<br>
-  <b>Versão 1.1.1</b> · 100% local · Windows + placa NVIDIA de 3 a 24 GB
+  <b>Versão 1.2.0</b> · 100% local · Windows + placa NVIDIA de 3 a 24 GB
 </p>
 
 ---
@@ -175,6 +175,7 @@ O DoomResume procura versão nova ao abrir e a cada 30 minutos. Para procurar na
 | Vozes em outro idioma saem com sotaque errado | Cada idioma tem as próprias vozes: na página Vozes (com o idioma escolhido em Novo material) clique em **Criar ou atualizar**. Até lá o vídeo usa a voz reserva do Kokoro daquele idioma. |
 | A instalação do motor de vozes falhou | O motivo está em `recursos\instalacao.log`. |
 | Legendas sem a fonte Anton | O FFmpeg precisa ter libass. A versão do `winget install Gyan.FFmpeg` tem. |
+| Quero relatar um erro | **Relatar um problema** (barra lateral) junta registros, configurações e o Verificar o PC num `.zip` em `saida\_relatorios`, sem vídeos nem vozes e com o seu usuário do Windows escondido. Mande o arquivo pelo GitHub (Issues). |
 | Não sei se está tudo funcionando | **Verificar o PC > Teste completo** testa de verdade cada peça (IA, fotos, voz, legendas, vídeo) e grava o resumo em `recursos\autoteste.log`. O roteiro de testes manuais está em [recursos/docs/TESTES_FINAIS.md](recursos/docs/TESTES_FINAIS.md). |
 | Erro de memória da placa de vídeo | Feche jogos e navegadores com vídeo, ou escolha um perfil de placa menor nas Opções avançadas. |
 | PDF escaneado (só imagem) | Passe ele por um OCR antes, por exemplo o `ocrmypdf`. |
@@ -232,6 +233,7 @@ recursos\app\
 │   ├── erros.py           erros técnicos viram mensagens claras; permissões das pastas
 │   ├── desempenho.py      prioridade, núcleos, VRAM e perfis de placa (3 a 24 GB)
 │   ├── autoteste.py       Teste completo do PC (Verificar o PC > Teste completo)
+│   ├── relatorio.py       Relatar um problema: registros e versões num .zip
 │   ├── roteirista.py      resumo → plano da série → roteiros
 │   ├── favoritos.py       estilos de roteiro e os 3 favoritos
 │   ├── biblioteca.py      gameplay, músicas e imagens: ligados/desligados, miniaturas, duração
@@ -271,6 +273,7 @@ python recursos\app\tests\teste_09.py              # idioma, erros claros, retom
 python recursos\app\tests\teste_10.py              # teste decisivo: fila PDF + PowerPoint + fotos, fecha no meio e continua
 python recursos\app\tests\teste_placas.py          # perfis de placa de 3 a 24 GB e personalizado
 python recursos\app\tests\teste_autoteste.py       # o Teste completo do Verificar o PC
+python recursos\app\tests\teste_lancamento.py      # Relatar um problema e aviso de responsabilidade
 ```
 
 No PC de verdade, rode **Verificar o PC > Teste completo** e siga [recursos/docs/TESTES_FINAIS.md](recursos/docs/TESTES_FINAIS.md) antes de lançar.
@@ -290,7 +293,7 @@ Criado por **Caio** · [github.com/Saintcarmo1](https://github.com/Saintcarmo1)
 
 O DoomResume é livre: pode usar, copiar, modificar e compartilhar, desde que mantenha o crédito ao autor ([licença MIT](LICENSE)). O crédito também aparece no pé da barra lateral do programa e no instalador.
 
-Gameplay, músicas e imagens que você colocar no programa são de sua responsabilidade: publique só o que você tem direito de usar. Os modelos de IA têm as próprias licenças (Gemma: termos do Google; Qwen3-TTS: Apache 2.0; faster-whisper: MIT).
+**Aviso de responsabilidade:** o DoomResume é só uma ferramenta e não inclui nem fornece gameplays, músicas, imagens ou vozes de terceiros. Quem usa escolhe esses arquivos e responde sozinho por eles e pelos vídeos que publica (direitos autorais, licenças, clonagem de voz de outras pessoas e regras das redes sociais). O autor não se responsabiliza por usos que violem direitos de terceiros. O texto completo está no [LICENSE](LICENSE). Os modelos de IA têm as próprias licenças (Gemma: termos do Google; Qwen3-TTS: Apache 2.0; faster-whisper: MIT).
 
 ---
 

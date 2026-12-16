@@ -1407,6 +1407,23 @@ function ligar() {
   $("#abrir-saida").onclick = () => enviarJSON("/api/abrir-pasta", "POST", {}).catch((e) => aviso(e.message, true));
   $("#atualizar").onclick = atualizarAgora;
   $("#versao").onclick = () => verificarAtualizacao(true);
+  $("#relatar").onclick = () => {
+    $("#relatar-feito").hidden = true;
+    $("#relatar-github").hidden = true;
+    $("#dlg-relatar").showModal();
+  };
+  $("#relatar-criar").onclick = async () => {
+    const b = $("#relatar-criar");
+    b.disabled = true;
+    try {
+      const r = await enviarJSON("/api/relatorio", "POST", { descricao: $("#relatar-texto").value });
+      $("#relatar-feito").textContent = `Pronto: ${r.nome} (na pasta saida\\_relatorios, que acabou de abrir). Mande esse arquivo junto com a descrição do problema.`;
+      $("#relatar-feito").hidden = false;
+      $("#relatar-github").hidden = false;
+    } catch (e) { aviso(e.message, true); }
+    b.disabled = false;
+  };
+  $("#relatar-github").onclick = () => enviarJSON("/api/abrir-link", "POST", { url: "https://github.com/Saintcarmo1/doomstudy/issues/new" }).catch(() => {});
   $("#credito").onclick = () => enviarJSON("/api/abrir-link", "POST", { url: "https://github.com/Saintcarmo1" }).catch(() => {});
 
   const zona = $("#soltar");

@@ -497,3 +497,14 @@ label.btn.desligado { opacity: .45; pointer-events: none; }
 .tour-cartao h3 { margin: 6px 0 6px; font-size: 17px; }
 .tour-cartao p { margin: 0 0 14px; font-size: 14px; line-height: 1.45; opacity: .85; }
 .tour-pe { display: flex; gap: 8px; align-items: center; }
+.aviso-direitos { margin-top: 10px; flex-shrink: 0; }
+/* janela baixa: os Recentes não somem e o rodapé (versão, crédito) não é cortado; a barra rola */
+.lateral { overflow-y: auto; }
+.lateral > * { flex-shrink: 0; }
+.lateral > .recentes { flex-shrink: 1; min-height: 78px; }
+@media (max-height: 760px) {
+  .lateral { padding-top: 10px; }
+  .logo { padding-bottom: 12px; }
+  .lateral .nav { min-height: 31px; }
+  .rotulo.espaco { padding-top: 10px; }
+}

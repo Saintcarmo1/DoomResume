@@ -53,6 +53,9 @@
     <button class="nav" id="abrir-saida">
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
       <span class="texto">Pasta de saída</span></button>
+    <button class="nav" id="relatar">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V4M4 4h11l-2 4 2 4H4"/></svg>
+      <span class="texto">Relatar um problema</span></button>
     <button class="nav" id="ver-tutorial">
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg>
       <span class="texto">Tutorial rápido</span></button>
@@ -297,6 +300,7 @@
         </div>
         <div class="biblio-envio" id="biblio-envio" hidden><span id="biblio-envio-txt"></span><div class="barra"><div style="width: 0%"></div></div></div>
         <div class="biblio-grade" id="biblio-grade"></div>
+        <div class="dica aviso-direitos">Use só gameplay, músicas e imagens que você tem direito de usar e publicar. O DoomResume não inclui nem fornece esses arquivos, e quem os escolhe é responsável por eles.</div>
       </div>
     </section>
 
@@ -326,7 +330,7 @@
           <div class="grupo-titulo" style="padding-left: 0">CLONAR DE UMA GRAVAÇÃO</div>
           <input class="campo largo" id="clone-nome" placeholder="Nome (ex.: minha_voz)" aria-label="Nome da voz clonada">
           <label class="btn largo" style="margin-top: 8px">Escolher áudio (10 a 30 s)…<input type="file" id="clone-arquivo" accept=".wav,.mp3,.m4a,.ogg,.flac" hidden></label>
-          <div class="dica" style="margin-top: 8px">Grave só uma pessoa falando, sem música. Use apenas vozes que você tem permissão para usar.</div>
+          <div class="dica" style="margin-top: 8px">Grave só uma pessoa falando, sem música. Use apenas vozes que você tem permissão para usar: clonar a voz de alguém sem autorização é responsabilidade de quem faz.</div>
         </div>
       </div>
     </section>
@@ -414,6 +418,21 @@
     </div>
   </form>
 </dialog>
+<dialog class="dialogo" id="dlg-relatar" aria-labelledby="dlg-relatar-titulo">
+  <form method="dialog" class="dialogo-corpo">
+    <h2 id="dlg-relatar-titulo">Relatar um problema</h2>
+    <div class="dica" style="margin: -8px 0 12px">Junta num arquivo .zip os registros do programa, as suas configurações, as versões instaladas e o resultado do Verificar o PC. Vídeos, vozes e materiais não vão junto, e o seu nome de usuário do Windows é escondido.</div>
+    <textarea class="campo largo" id="relatar-texto" rows="4" placeholder="O que aconteceu? O que você estava fazendo? (opcional)"></textarea>
+    <div class="dica" id="relatar-feito" hidden style="margin-top: 10px"></div>
+    <div class="dialogo-pe">
+      <span style="flex: 1"></span>
+      <button type="button" class="btn" id="relatar-github" hidden>Abrir o GitHub para enviar</button>
+      <button type="submit" class="btn" value="cancelar">Fechar</button>
+      <button type="button" class="btn pri" id="relatar-criar">Criar o arquivo</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog class="dialogo" id="dlg-pedaco" aria-labelledby="dlg-pedaco-titulo">
   <form method="dialog" class="dialogo-corpo">
     <h2 id="dlg-pedaco-titulo">Refazer um pedaço</h2>
