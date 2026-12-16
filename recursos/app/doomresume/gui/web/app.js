@@ -159,6 +159,13 @@ function desenharOpcoes() {
   desenharInfosAssets();
   desenharEstimativa();
   desenharFavoritos();
+  desenharResumoAvancadas();
+}
+
+function desenharResumoAvancadas() {
+  const op = S.op, n = parseInt(op.episodios, 10);
+  const formato = op.modo === "unico" ? "vídeo único" : n > 0 ? `série de ${n} vídeo${n > 1 ? "s" : ""}` : "série automática";
+  $("#avancadas-resumo").textContent = [op.modelo, formato, op.musica ? "com música" : "sem música"].join(" · ");
 }
 
 // Com uma personalidade escolhida, a velocidade (e talvez a voz) vêm dela: a tela mostra isso
@@ -466,6 +473,43 @@ function ligarFavoritos() {
       $("#dlg-estilo").close();
     } catch (err) { aviso(err.message, true); }
   };
+}
+
+// ------------------------------------------------------------------ verificar o PC (assistente da primeira vez)
+const ACOES_VERIF = { vozes: "Ir para Vozes", gameplay: "Abrir a pasta", musica: "Abrir a pasta", imagens: "Abrir a pasta" };
+
+async function verificarPC(automatico = false) {
+  let d;
+  try { d = await api("/api/verificacao"); } catch (e) { if (!automatico) aviso(e.message, true); return; }
+  const erros = d.itens.filter((i) => i.estado === "erro").length;
+  const selo = $("#selo-verificar");
+  selo.hidden = !erros;
+  selo.textContent = erros;
+  if (automatico && (d.pronto || localStorage.getItem("naoVerificar"))) return;
+  $("#verificar-sub").textContent = d.pronto
+    ? "O essencial está pronto. Os avisos em amarelo deixam os vídeos melhores, mas não impedem de gerar."
+    : `Falta${erros > 1 ? "m" : ""} ${erros} coisa${erros > 1 ? "s" : ""} antes de gerar vídeos. Resolva e clique em Verificar de novo.`;
+  $("#verificar-itens").innerHTML = d.itens.map((i) => `<div class="verif v-${i.estado}"><span class="bola">${i.estado === "ok" ? "✓" : "!"}</span>
+    <div class="corpo"><strong>${esc(i.nome)}</strong><span>${esc(i.texto)}</span></div>
+    ${i.acao && i.estado !== "ok" ? `<button type="button" class="btn peq" data-acao-verif="${esc(i.acao)}">${ACOES_VERIF[i.acao] || "Abrir"}</button>` : ""}</div>`).join("");
+  $("#verificar-itens").querySelectorAll("[data-acao-verif]").forEach((b) => (b.onclick = () => {
+    const acao = b.dataset.acaoVerif;
+    if (acao === "vozes") { $("#dlg-verificar").close(); return ir("vozes"); }
+    enviarJSON("/api/abrir-pasta", "POST", { recurso: acao }).catch((e) => aviso(e.message, true));
+  }));
+  $("#verificar-nao-mostrar").checked = !!localStorage.getItem("naoVerificar");
+  const dlg = $("#dlg-verificar");
+  if (!dlg.open) dlg.showModal();
+}
+
+function ligarVerificacao() {
+  $("#verificar-pc").onclick = () => verificarPC(false);
+  $("#verificar-de-novo").onclick = async () => { await verificarPC(false); carregarSistema(); };
+  $("#verificar-fechar").onclick = () => $("#dlg-verificar").close();
+  $("#verificar-nao-mostrar").onchange = (e) => (e.target.checked ? localStorage.setItem("naoVerificar", "1") : localStorage.removeItem("naoVerificar"));
+  const av = $("#avancadas");
+  av.open = localStorage.getItem("avancadas") === "1";
+  av.ontoggle = () => { localStorage.setItem("avancadas", av.open ? "1" : "0"); desenharResumoAvancadas(); };
 }
 
 // Toca uma frase com a voz que o vídeo vai usar (com personalidade: a voz, a emoção e o ritmo dela).
@@ -869,6 +913,7 @@ function ligar() {
   $("#instrucoes").oninput = (e) => (S.op.instrucoes = e.target.value);
   $("#perfil").onchange = (e) => { S.op.perfil = e.target.value; desenharVelocidade(); desenharFavoritos(); };
   ligarFavoritos();
+  ligarVerificacao();
   ligarPersonalidades();
   ligarVozes();
   $("#escrever").onclick = () => escrever(true);
@@ -904,6 +949,7 @@ async function iniciar() {
   acompanhar();
   setInterval(carregarSistema, 15000);
   verificarAtualizacao();
+  verificarPC(true);
   setInterval(verificarAtualizacao, 30 * 60 * 1000);
 }
 

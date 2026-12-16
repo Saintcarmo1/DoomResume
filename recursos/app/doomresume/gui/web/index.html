@@ -44,6 +44,9 @@
     <button class="nav" id="atualizar" hidden title="Baixa só o que mudou. Vídeos, vozes e configurações ficam como estão.">
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v8M8.5 12l3.5 3.5 3.5-3.5"/></svg>
       <span class="texto">Atualizar</span><span class="selo">Nova versão</span></button>
+    <button class="nav" id="verificar-pc">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
+      <span class="texto">Verificar o PC</span><span class="selo" id="selo-verificar" hidden></span></button>
     <button class="nav" id="abrir-saida">
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
       <span class="texto">Pasta de saída</span></button>
@@ -88,6 +91,10 @@
       </div>
 
       <div class="coluna-opcoes">
+        <details class="avancadas" id="avancadas">
+          <summary><span class="avancadas-titulo">Opções avançadas</span><span class="dica" id="avancadas-resumo"></span>
+            <svg class="seta" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></summary>
+          <div class="avancadas-corpo">
         <div>
           <div class="grupo-titulo">ROTEIRO</div>
           <div class="cartao">
@@ -111,6 +118,8 @@
             <div class="linha"><span>Música de fundo</span><div class="valor"><span class="dica" id="musica-info"></span><button class="chave" id="musica" role="switch" aria-label="Música de fundo"></button></div></div>
           </div>
         </div>
+          </div>
+        </details>
         <div>
           <div class="grupo-titulo">INSTRUÇÕES PARA O ROTEIRO (OPCIONAL)</div>
           <div class="cartao" style="padding: 12px 14px">
@@ -124,8 +133,8 @@
           <div class="fav-atual" id="fav-atual"></div>
         </div>
         <div class="acoes">
-          <button class="btn" id="gerar-direto" disabled>Gerar tudo direto</button>
-          <button class="btn pri" id="escrever" disabled>Escrever roteiros</button>
+          <button class="btn" id="escrever" disabled title="A IA escreve os roteiros e para: você revisa e edita antes de gerar os vídeos">Escrever e revisar roteiros</button>
+          <button class="btn pri" id="gerar-direto" disabled title="Faz tudo de uma vez: roteiros, narração e vídeos">⚡ Gerar rápido</button>
         </div>
       </div>
     </section>
@@ -305,6 +314,20 @@
       <span style="flex: 1"></span>
       <button type="button" class="btn" id="estilo-cancelar">Cancelar</button>
       <button type="button" class="btn pri" id="estilo-salvar">Salvar estilo</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialogo" id="dlg-verificar" aria-labelledby="dlg-verificar-titulo">
+  <form method="dialog" class="dialogo-corpo">
+    <h2 id="dlg-verificar-titulo">Tudo pronto para gerar vídeos?</h2>
+    <div class="dica" id="verificar-sub" style="margin: -8px 0 12px"></div>
+    <div class="cartao" id="verificar-itens"></div>
+    <div class="dialogo-pe">
+      <label class="dica"><input type="checkbox" id="verificar-nao-mostrar"> Não abrir sozinho de novo</label>
+      <span style="flex: 1"></span>
+      <button type="button" class="btn" id="verificar-de-novo">Verificar de novo</button>
+      <button type="button" class="btn pri" id="verificar-fechar">Fechar</button>
     </div>
   </form>
 </dialog>
