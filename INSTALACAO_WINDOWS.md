@@ -59,11 +59,12 @@ cd F:\Programas\doomstudy
 py -V:3.12 -m venv .venv
 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 .venv\Scripts\activate
-pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cu126
-pip install --no-cache-dir -r requirements.txt
+python -m ensurepip --upgrade
+python -m pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cu126
+python -m pip install --no-cache-dir -r requirements.txt
 ```
 O `Set-ExecutionPolicy` pode perguntar se você confirma: responda `S`.
-Depois do `activate`, o começo da linha do PowerShell mostra `(.venv)`.
+Depois do `activate`, o começo da linha do PowerShell mostra `(.venv)`. Use sempre `python -m pip` (e não só `pip`): assim os pacotes vão com certeza para o `.venv` no F:.
 
 ## 7. Confira se está tudo certo
 ```
