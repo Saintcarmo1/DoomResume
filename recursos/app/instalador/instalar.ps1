@@ -260,7 +260,14 @@ Log "  OK"
 
 Remove-Item $env:PIP_CACHE_DIR -Recurse -Force -ErrorAction SilentlyContinue  # uns 3 GB de downloads
 Log ""
+if (-not $okPip) {
+    # sem as bibliotecas o programa não abre: avisa em vez de dizer "Pronto!" (o setup mostra o aviso)
+    Log "A instalação ficou incompleta: as bibliotecas do passo 5 não instalaram." "Red"
+    Log "Rode o instalador de novo na mesma pasta (o que já foi feito é pulado) ou mande o recursos\instalador.log." "Red"
+    if (-not $SemJanela) { Start-Sleep 6 }
+    exit 2
+}
 Log "Pronto! O DoomResume está instalado." "Green"
 Log "As vozes naturais são preparadas dentro do programa, na página Vozes."
 if (-not $SemAbrir) { Start-Process $exe -WorkingDirectory $Raiz }
-Start-Sleep 6
+if (-not $SemJanela) { Start-Sleep 6 }
