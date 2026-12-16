@@ -13,7 +13,8 @@ param(
     [string]$Voz = "",      # personalizado: 1.7B ou 0.6B
     [switch]$DesignCpu,     # personalizado: criar vozes no processador
     [string]$Bundle = "",   # DoomResume-Setup: histórico git que veio junto, para o botão Atualizar
-    [string]$Commit = ""    # DoomResume-Setup: versão que foi instalada
+    [string]$Commit = "",   # DoomResume-Setup: versão que foi instalada
+    [switch]$PythonProprio  # DoomResume-Setup: Python e bibliotecas dentro da pasta (recursos\python)
 )
 $ErrorActionPreference = "Continue"
 $Host.UI.RawUI.WindowTitle = "DoomResume - instalador"
@@ -23,6 +24,13 @@ $App = Split-Path -Parent $PSScriptRoot            # recursos\app
 $Recursos = Split-Path -Parent $App                # recursos
 $Raiz = Split-Path -Parent $Recursos               # pasta do DoomResume.exe
 $Registro = Join-Path $Recursos "instalador.log"
+# Tudo o que der fica dentro da pasta do DoomResume (o disco que você escolheu), não no C:
+$Programas = Join-Path $Recursos "programas"        # Git, FFmpeg e Ollama, se não tiver no PC
+$PythonDir = Join-Path $Recursos "python"           # Python próprio com as bibliotecas (torch etc.)
+$env:PIP_CACHE_DIR = Join-Path $Recursos "cache\pip" # downloads do pip (apagados no fim)
+$env:HF_HOME = Join-Path $Recursos "modelos\huggingface"
+$ProgressPreference = "SilentlyContinue"
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
 
 function Log($msg, $cor = "Gray") {
     Write-Host $msg -ForegroundColor $cor
@@ -37,19 +45,44 @@ function AtualizarPath {
 }
 function Tem($cmd) { [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 
-function Winget($id, $nome) {
+function Winget($id, $nome, $local = "") {
     Log "  Instalando $nome (pode demorar alguns minutos)..."
-    winget install --id $id -e --silent --accept-package-agreements --accept-source-agreements --scope user 2>&1 |
+    $onde = @()
+    if ($local) { $onde = @("--location", $local) }
+    winget install --id $id -e --silent --accept-package-agreements --accept-source-agreements --scope user @onde 2>&1 |
         ForEach-Object { Add-Content -Path $Registro -Value $_ -Encoding UTF8 }
     if ($LASTEXITCODE -ne 0) {
         # alguns pacotes não têm instalação "só para o usuário": tenta a normal (o Windows pode pedir confirmação)
-        winget install --id $id -e --silent --accept-package-agreements --accept-source-agreements 2>&1 |
+        winget install --id $id -e --silent --accept-package-agreements --accept-source-agreements @onde 2>&1 |
             ForEach-Object { Add-Content -Path $Registro -Value $_ -Encoding UTF8 }
     }
     AtualizarPath
 }
 
+function InstalarPythonProprio {
+    $exe = Join-Path $PythonDir "python.exe"
+    if (Test-Path $exe) { return $exe }
+    Log "  Baixando o Python 3.12 para dentro da pasta do DoomResume ($PythonDir)..."
+    $zip = Join-Path $env:TEMP "doomresume-python.zip"
+    try {
+        Invoke-WebRequest "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip" -OutFile $zip -UseBasicParsing
+        Expand-Archive $zip $PythonDir -Force
+        Remove-Item $zip -ErrorAction SilentlyContinue
+        # python312._pth: liga o site-packages e deixa o código do app (recursos\app) importável
+        $pth = Get-ChildItem $PythonDir -Filter "python*._pth" | Select-Object -First 1
+        Set-Content $pth.FullName -Value @("$($pth.BaseName).zip", ".", "Lib\site-packages", "..\app", "import site") -Encoding ASCII
+        $gp = Join-Path $env:TEMP "doomresume-get-pip.py"
+        Invoke-WebRequest "https://bootstrap.pypa.io/get-pip.py" -OutFile $gp -UseBasicParsing
+        & $exe $gp --no-warn-script-location 2>&1 | ForEach-Object { Add-Content -Path $Registro -Value $_ -Encoding UTF8 }
+        Remove-Item $gp -ErrorAction SilentlyContinue
+    } catch { Log "  Não consegui baixar o Python: $_" "Red" }
+    if (Test-Path $exe) { return $exe }
+    return $null
+}
+
 function AcharPython {
+    $proprio = Join-Path $PythonDir "python.exe"
+    if (Test-Path $proprio) { return $proprio }
     foreach ($c in @("python", "py")) {
         $cmd = Get-Command $c -ErrorAction SilentlyContinue
         if ($cmd -and $cmd.Source -notmatch "WindowsApps") {
@@ -80,16 +113,43 @@ Log "  OK"
 
 # 2. Programas
 Passo 2 "Python, Git, FFmpeg e Ollama"
-$Python = AcharPython
+if ($PythonProprio) { $Python = InstalarPythonProprio } else { $Python = AcharPython }
 if (-not $Python) { Winget "Python.Python.3.12" "Python 3.12"; $Python = AcharPython }
 if (-not $Python) { Log "  Não consegui instalar o Python. Instale o Python 3.12 pelo site python.org e rode de novo." "Red"; Read-Host "Enter para fechar"; exit 1 }
 Log "  Python: $Python"
-if (-not (Tem "git")) { Winget "Git.Git" "Git (usado pelo botão Atualizar)" } else { Log "  Git: OK" }
-if (-not (Tem "ffmpeg")) { Winget "Gyan.FFmpeg" "FFmpeg (monta os vídeos)" } else { Log "  FFmpeg: OK" }
+# o que já existe no PC é usado como está; o que falta vai para recursos\programas
+foreach ($d in @((Join-Path $Programas "Git\cmd"), (Join-Path $Programas "Ollama"))) { if (Test-Path $d) { $env:Path += ";$d" } }
+Get-ChildItem (Join-Path $Programas "FFmpeg") -Directory -ErrorAction SilentlyContinue | ForEach-Object { $env:Path += ";" + (Join-Path $_.FullName "bin") }
+if (-not (Tem "git")) { Winget "Git.Git" "Git (usado pelo botão Atualizar)" (Join-Path $Programas "Git") } else { Log "  Git: OK" }
+if (-not (Tem "ffmpeg")) { Winget "Gyan.FFmpeg" "FFmpeg (monta os vídeos)" (Join-Path $Programas "FFmpeg") } else { Log "  FFmpeg: OK" }
 if (-not (Tem "ollama")) {
     $ollamaLocal = Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama.exe"
-    if (Test-Path $ollamaLocal) { $env:Path += ";" + (Split-Path $ollamaLocal) } else { Winget "Ollama.Ollama" "Ollama (a IA que escreve os roteiros)" }
+    if (Test-Path $ollamaLocal) { $env:Path += ";" + (Split-Path $ollamaLocal) } else { Winget "Ollama.Ollama" "Ollama (a IA que escreve os roteiros)" (Join-Path $Programas "Ollama") }
 } else { Log "  Ollama: OK" }
+
+# Modelos do Ollama (de 4 a 17 GB) na pasta do DoomResume. Se o Ollama já tem modelos em outro lugar
+# (ou você escolheu a pasta nas configurações dele), fica como está para não baixar tudo de novo.
+$ollama = (Get-Command "ollama" -ErrorAction SilentlyContinue).Source
+$modelosOllama = Join-Path $Recursos "modelos\ollama"
+$jaDefinido = [Environment]::GetEnvironmentVariable("OLLAMA_MODELS", "User")
+if ($jaDefinido) {
+    $env:OLLAMA_MODELS = $jaDefinido
+    Log "  Modelos do Ollama ficam em $jaDefinido."
+} elseif ($ollama) {
+    $lista = & $ollama list 2>$null
+    if (-not $lista) { Start-Process $ollama -ArgumentList "serve" -WindowStyle Hidden; Start-Sleep 5; $lista = & $ollama list 2>$null }
+    if (@($lista).Count -gt 1) {
+        Log "  O Ollama já tem modelos baixados: eles continuam onde estão."
+    } else {
+        [Environment]::SetEnvironmentVariable("OLLAMA_MODELS", $modelosOllama, "User")
+        $env:OLLAMA_MODELS = $modelosOllama
+        Get-Process "ollama app", "ollama" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep 2
+        Start-Process $ollama -ArgumentList "serve" -WindowStyle Hidden
+        Start-Sleep 4
+        Log "  Modelos do Ollama vão para $modelosOllama."
+    }
+}
 
 # o pythonw.exe do Python achado: o DoomResume.exe usa o mesmo
 $Pythonw = Join-Path (Split-Path $Python) "pythonw.exe"
@@ -191,6 +251,7 @@ foreach ($pasta in $pastas) {
 }
 Log "  OK"
 
+Remove-Item $env:PIP_CACHE_DIR -Recurse -Force -ErrorAction SilentlyContinue  # uns 3 GB de downloads
 Log ""
 Log "Pronto! O DoomResume está instalado." "Green"
 Log "As vozes naturais são preparadas dentro do programa, na página Vozes."

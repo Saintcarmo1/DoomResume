@@ -79,7 +79,7 @@ Var C_cpu
 !define MUI_LICENSEPAGE_TEXT_BOTTOM "Criado por Caio · github.com/Saintcarmo1"
 !insertmacro MUI_PAGE_LICENSE "${FONTE}\arquivos\LICENSE"
 
-!define MUI_DIRECTORYPAGE_TEXT_TOP "Pasta do DoomResume. Os vídeos ficam em saida\ e os modelos de IA em recursos\, então escolha um disco com espaço (de preferência um SSD). Para atualizar uma instalação, escolha a mesma pasta: seus vídeos, vozes e configurações ficam como estão."
+!define MUI_DIRECTORYPAGE_TEXT_TOP "Pasta do DoomResume. Tudo vai para ela: o Python com as bibliotecas de IA, o Ollama e os modelos (se o PC ainda não tiver), as vozes e os vídeos. Escolha um disco com uns 30 GB livres, de preferência um SSD; o C: quase não é usado. Para atualizar uma instalação, escolha a mesma pasta: seus vídeos, vozes e configurações ficam como estão."
 !insertmacro MUI_PAGE_DIRECTORY
 
 Page custom PaginaPlaca PaginaPlacaSair
@@ -289,7 +289,7 @@ Section "-Instalar" SecFim
   ${EndIf}
   DetailPrint "Instalando Python, Git, FFmpeg, Ollama, bibliotecas e o modelo do perfil."
   DetailPrint "O andamento aparece na janela azul. Pode levar de 10 a 40 minutos, conforme a internet."
-  ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\recursos\app\instalador\instalar.ps1" -SemAbrir $FlagModelo $FlagArea -Placa "$Perfil" $1 -Bundle "$INSTDIR\recursos\doomresume.bundle" -Commit "${COMMIT}"' $0
+  ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\recursos\app\instalador\instalar.ps1" -SemAbrir $FlagModelo $FlagArea -Placa "$Perfil" $1 -Bundle "$INSTDIR\recursos\doomresume.bundle" -Commit "${COMMIT}" -PythonProprio' $0
   ${If} $0 != "0"
     MessageBox MB_ICONEXCLAMATION "Alguma parte da instalação deu erro. O registro está em:$\r$\n$INSTDIR\recursos\instalador.log$\r$\n$\r$\nDá para rodar este instalador de novo: o que já foi instalado é pulado."
   ${EndIf}
@@ -324,6 +324,17 @@ Section "Uninstall"
   Delete "$INSTDIR\.gitignore"
   Goto fim
   apagar_tudo:
+  ; o Ollama e o Git que o instalador pôs dentro da pasta saem pelos desinstaladores deles
+  IfFileExists "$INSTDIR\recursos\programas\Ollama\unins000.exe" 0 +2
+    ExecWait '"$INSTDIR\recursos\programas\Ollama\unins000.exe" /VERYSILENT /NORESTART'
+  IfFileExists "$INSTDIR\recursos\programas\Git\unins000.exe" 0 +2
+    ExecWait '"$INSTDIR\recursos\programas\Git\unins000.exe" /VERYSILENT /NORESTART'
+  ReadRegStr $0 HKCU "Environment" "OLLAMA_MODELS"
+  StrLen $1 "$INSTDIR"
+  StrCpy $2 $0 $1
+  ${If} $2 == "$INSTDIR"
+    DeleteRegValue HKCU "Environment" "OLLAMA_MODELS"
+  ${EndIf}
   RMDir /r "$INSTDIR"
   fim:
   Delete "$DESKTOP\DoomResume.lnk"

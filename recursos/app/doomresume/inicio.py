@@ -43,6 +43,19 @@ def preparar(log=print) -> None:
         cache = antigo  # a mudança ainda não aconteceu (arquivo em uso): usa o lugar antigo, sem baixar de novo
     os.environ.setdefault("HF_HOME", str(cache))
     os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")  # aviso inofensivo no Windows
+    os.environ.setdefault("PIP_CACHE_DIR", str(RECURSOS / "cache" / "pip"))  # nada de cache no C:
+    _programas_no_path()
+
+
+def _programas_no_path() -> None:
+    """Git, FFmpeg e Ollama que o instalador pôs em recursos/programas (quando o PC não tinha)."""
+    programas = RECURSOS / "programas"
+    if not programas.is_dir():
+        return
+    pastas = [programas / "Git" / "cmd", programas / "Ollama"] + sorted((programas / "FFmpeg").glob("*/bin"))
+    extra = [str(p) for p in pastas if p.is_dir()]
+    if extra:
+        os.environ["PATH"] = os.pathsep.join([os.environ.get("PATH", ""), *extra])
 
 
 def migrar(log=print, raiz: Path = RAIZ, recursos: Path = RECURSOS) -> list[str]:
