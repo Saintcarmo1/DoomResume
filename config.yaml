@@ -15,14 +15,22 @@ roteiro:
   segundos_por_video: 60 # duração alvo de cada vídeo da série
   segundos_video_unico: 150
   estilo: brainrot       # nome de um arquivo em prompts/estilos/ (brainrot, professor_maluco, fofoca)
+  perfil: ""             # perfil de personalidade (ex. tsundere, vovo_rabugento). Lista: python perfis.py
+  personalidade: ""      # texto livre com a personalidade do narrador (o perfil preenche sozinho)
+  instrucoes: ""         # pedidos livres para o roteiro, ex. "termine chamando para a parte 2"
   tamanho_bloco: 6000    # caracteres por pedaço do PDF na etapa de resumo
 
 narracao:
-  motor: kokoro          # kokoro | piper | espeak (espeak é só para teste, voz robótica)
-  voz: pm_alex           # kokoro PT-BR: pf_dora (feminina), pm_alex, pm_santa (masculinas)
-  velocidade: 1.15       # doomscrolling é falado rápido
+  motor: qwen            # qwen (natural, banco de vozes) | kokoro | piper | espeak (só teste)
+  voz: narrador_animado  # qwen: nome de uma pasta em vozes/ (veja: python criar_vozes.py --listar)
+                         # kokoro: pf_dora, pm_alex, pm_santa
+  velocidade: 1.12       # doomscrolling é falado rápido
   pausa_entre_falas: 0.12
   dispositivo: cuda      # cuda | cpu
+  qwen_modelo: Qwen/Qwen3-TTS-12Hz-1.7B-Base        # 0.6B-Base é mais leve e rápido
+  qwen_design: Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign # usado só para criar vozes novas
+  qwen_temperatura: 0.8  # menor = mais estável, maior = mais expressivo
+  emocao: ""             # como a voz deve soar, ex. "grumpy, muttering" (o perfil preenche sozinho)
   piper_modelo: modelos/piper/pt_BR-faber-medium.onnx
 
 legendas:

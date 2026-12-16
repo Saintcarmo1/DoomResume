@@ -43,6 +43,8 @@ RESPOSTAS = {
 
 
 class OllamaFalso(BaseHTTPRequestHandler):
+    recebidos: list = []  # corpos dos pedidos, para os testes conferirem os prompts
+
     def log_message(self, *a):
         pass
 
@@ -59,6 +61,7 @@ class OllamaFalso(BaseHTTPRequestHandler):
 
     def do_POST(self):
         corpo = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        OllamaFalso.recebidos.append(corpo)
         if self.path == "/api/generate":
             return self._json({})
         chave = next(iter(corpo["format"]["properties"]))

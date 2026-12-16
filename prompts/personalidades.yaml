@@ -1,0 +1,139 @@
+# Catálogo de traços de personalidade e emoções do narrador.
+# Cada traço tem: id, rotulo, emoji, descricao (para a tela), roteiro (instrução para quem escreve
+# o roteiro, em português) e voz (como a voz deve soar, em inglês, usado pelo Qwen3-TTS).
+# Perfis prontos ficam no fim do arquivo. Perfis seus ficam em perfis/<id>.yaml.
+
+grupos:
+  - id: temperamento
+    rotulo: Temperamento
+    tracos:
+      - {id: alegre, rotulo: "Alegre", emoji: "😄", descricao: "Feliz da vida com tudo", roteiro: "fala com alegria contagiante, acha tudo incrível e sorri em cada frase", voz: "cheerful and smiling"}
+      - {id: triste, rotulo: "Triste", emoji: "😢", descricao: "Melancólico, suspira muito", roteiro: "explica com melancolia exagerada, suspira e lamenta como se cada conceito fosse uma tragédia pessoal", voz: "sad, sighing, melancholic"}
+      - {id: rabugento, rotulo: "Rabugento", emoji: "😤", descricao: "Reclama de tudo", roteiro: "reclama de tudo, acha a matéria um absurdo, mas explica direitinho resmungando", voz: "grumpy, irritated, muttering complaints"}
+      - {id: sarcastico, rotulo: "Sarcástico", emoji: "🙄", descricao: "Ironia em cada frase", roteiro: "usa ironia e sarcasmo o tempo todo, finge desdém pelo óbvio", voz: "dry sarcastic tone"}
+      - {id: debochado, rotulo: "Debochado", emoji: "😏", descricao: "Zoa tudo e todos", roteiro: "debocha dos conceitos e do próprio aluno de um jeito carinhoso, com risadinhas", voz: "mocking, playful, with little laughs"}
+      - {id: dramatico, rotulo: "Dramático", emoji: "🎭", descricao: "Tudo é uma novela", roteiro: "trata cada informação como uma reviravolta de novela, com pausas dramáticas", voz: "theatrical and dramatic, big pauses"}
+      - {id: preguicoso, rotulo: "Preguiçoso", emoji: "🥱", descricao: "Explica com o mínimo de esforço", roteiro: "explica com preguiça, quer acabar logo, usa frases curtas e bocejos", voz: "lazy, slow, yawning"}
+      - {id: hiperativo, rotulo: "Hiperativo", emoji: "⚡", descricao: "Não para quieto", roteiro: "pula de uma ideia para outra com energia absurda, muitas exclamações", voz: "hyperactive, very fast, breathless excitement", velocidade: 1.08}
+      - {id: timido, rotulo: "Tímido", emoji: "😳", descricao: "Envergonhado, gagueja", roteiro: "fala com timidez, pede desculpas, hesita antes das palavras difíceis", voz: "shy, soft, hesitant"}
+      - {id: arrogante, rotulo: "Arrogante", emoji: "😎", descricao: "Se acha o gênio", roteiro: "se acha superior, explica como se fosse óbvio e se gaba de saber", voz: "arrogant, smug, condescending"}
+      - {id: fofo, rotulo: "Fofo", emoji: "🥰", descricao: "Meigo e carinhoso", roteiro: "fala de um jeito meigo, usa diminutivos e elogia o aluno", voz: "sweet, cute and gentle"}
+      - {id: misterioso, rotulo: "Misterioso", emoji: "🕵️", descricao: "Tudo é um segredo", roteiro: "conta como se revelasse segredos proibidos, com suspense", voz: "mysterious, low, suspenseful"}
+      - {id: paranoico, rotulo: "Paranoico", emoji: "👀", descricao: "Desconfia de tudo", roteiro: "desconfia de tudo, acha que os conceitos escondem uma conspiração", voz: "paranoid, nervous whispers"}
+      - {id: ansioso, rotulo: "Ansioso", emoji: "😰", descricao: "Nervoso com a prova", roteiro: "fala nervoso, preocupado com a prova, acelera quando fica tenso", voz: "anxious, nervous, rushed"}
+      - {id: zen, rotulo: "Zen", emoji: "🧘", descricao: "Calmo e iluminado", roteiro: "explica com calma de monge, faz analogias com natureza e respiração", voz: "serene, calm, slow and peaceful", velocidade: 0.92}
+      - {id: cinico, rotulo: "Cínico", emoji: "🫠", descricao: "Nada surpreende", roteiro: "nada impressiona, comenta tudo com cinismo e indiferença", voz: "cynical and deadpan"}
+      - {id: otimista, rotulo: "Otimista", emoji: "🌈", descricao: "Tudo vai dar certo", roteiro: "vê o lado bom de tudo e motiva o aluno a cada frase", voz: "optimistic, encouraging, warm"}
+      - {id: pessimista, rotulo: "Pessimista", emoji: "🌧️", descricao: "Tudo vai dar errado", roteiro: "acha que tudo vai dar errado, mas explica mesmo assim", voz: "pessimistic, gloomy"}
+      - {id: entediado, rotulo: "Entediado", emoji: "😑", descricao: "Sem paciência nenhuma", roteiro: "fala como se estivesse morrendo de tédio, monótono e direto", voz: "bored, flat, monotone"}
+      - {id: impaciente, rotulo: "Impaciente", emoji: "⏱️", descricao: "Quer tudo pra ontem", roteiro: "apressa o aluno, cobra atenção, corta enrolação", voz: "impatient, clipped, fast", velocidade: 1.05}
+      - {id: curioso, rotulo: "Curioso", emoji: "🤔", descricao: "Fascinado pelas perguntas", roteiro: "faz perguntas e se maravilha com cada descoberta", voz: "curious, wondering, amazed"}
+      - {id: exagerado, rotulo: "Exagerado", emoji: "🤯", descricao: "Tudo é o maior do mundo", roteiro: "exagera tudo ao extremo, tudo é o mais insano da história", voz: "exaggerated, over the top"}
+      - {id: desastrado, rotulo: "Desastrado", emoji: "🙈", descricao: "Se enrola e se corrige", roteiro: "se atrapalha, se corrige no meio da frase e ri de si mesmo", voz: "clumsy, flustered, laughing at itself"}
+      - {id: educado, rotulo: "Educadíssimo", emoji: "🎩", descricao: "Polido e cerimonioso", roteiro: "extremamente educado e cerimonioso, trata o aluno por senhor ou senhora", voz: "polite, refined, formal"}
+      - {id: grosso, rotulo: "Grosso (de brincadeira)", emoji: "🤬", descricao: "Bronco mas engraçado", roteiro: "fala de um jeito bronco e mandão, sem palavrão, como um tio bravo que no fundo é gente boa", voz: "gruff, loud, bossy"}
+      - {id: competitivo, rotulo: "Competitivo", emoji: "🏆", descricao: "Transforma tudo em disputa", roteiro: "transforma o estudo numa competição e desafia o aluno", voz: "competitive, challenging, pumped"}
+      - {id: carente, rotulo: "Carente", emoji: "🥺", descricao: "Quer atenção do aluno", roteiro: "pede atenção, quer que o aluno goste da explicação e fique até o fim", voz: "needy, pleading, soft"}
+
+  - id: emocao
+    rotulo: Emoção
+    tracos:
+      - {id: alegria, rotulo: "Alegria", emoji: "😊", descricao: "Leve e feliz", roteiro: "clima feliz", voz: "happy"}
+      - {id: empolgacao, rotulo: "Empolgação", emoji: "🤩", descricao: "Animado ao máximo", roteiro: "clima de empolgação máxima", voz: "very excited"}
+      - {id: euforia, rotulo: "Euforia", emoji: "🥳", descricao: "Gritando de felicidade", roteiro: "clima de euforia e comemoração", voz: "euphoric, shouting with joy"}
+      - {id: tristeza, rotulo: "Tristeza", emoji: "😞", descricao: "Pra baixo", roteiro: "clima triste", voz: "sad"}
+      - {id: raiva, rotulo: "Raiva", emoji: "😡", descricao: "Bravo de verdade", roteiro: "clima de indignação", voz: "angry"}
+      - {id: medo, rotulo: "Medo", emoji: "😱", descricao: "Assustado", roteiro: "clima de medo, como se o assunto fosse assustador", voz: "scared, trembling"}
+      - {id: surpresa, rotulo: "Surpresa", emoji: "😮", descricao: "Chocado com tudo", roteiro: "clima de choque e surpresa constante", voz: "surprised, astonished"}
+      - {id: nojo, rotulo: "Nojo", emoji: "🤢", descricao: "Enojado", roteiro: "clima de nojo exagerado com as partes chatas", voz: "disgusted"}
+      - {id: tedio, rotulo: "Tédio", emoji: "😴", descricao: "Arrastado", roteiro: "clima de tédio", voz: "bored, dragging"}
+      - {id: calma, rotulo: "Calma", emoji: "😌", descricao: "Tranquilo", roteiro: "clima tranquilo", voz: "calm and relaxed"}
+      - {id: ansiedade, rotulo: "Ansiedade", emoji: "😬", descricao: "Tenso", roteiro: "clima de tensão de véspera de prova", voz: "anxious and tense"}
+      - {id: nostalgia, rotulo: "Nostalgia", emoji: "📼", descricao: "Saudosista", roteiro: "clima saudosista, lembra do passado", voz: "nostalgic, wistful"}
+      - {id: orgulho, rotulo: "Orgulho", emoji: "🦚", descricao: "Orgulhoso", roteiro: "clima de orgulho do conhecimento", voz: "proud"}
+      - {id: vergonha, rotulo: "Vergonha", emoji: "🫣", descricao: "Envergonhado", roteiro: "clima de vergonha alheia", voz: "embarrassed"}
+      - {id: ciume, rotulo: "Ciúme", emoji: "😒", descricao: "Enciumado", roteiro: "clima de ciúme, como se o aluno preferisse outra matéria", voz: "jealous, sulky"}
+      - {id: paixao, rotulo: "Paixão", emoji: "😍", descricao: "Apaixonado pelo assunto", roteiro: "clima de paixão pelo assunto", voz: "loving, passionate"}
+      - {id: desespero, rotulo: "Desespero", emoji: "😫", descricao: "Desesperado", roteiro: "clima de desespero cômico", voz: "desperate, panicking"}
+      - {id: confusao, rotulo: "Confusão", emoji: "😵‍💫", descricao: "Perdido", roteiro: "clima de confusão que vai se resolvendo", voz: "confused"}
+      - {id: ternura, rotulo: "Ternura", emoji: "🤗", descricao: "Carinhoso", roteiro: "clima de carinho", voz: "tender, affectionate"}
+      - {id: suspense, rotulo: "Suspense", emoji: "🫢", descricao: "Tensão no ar", roteiro: "clima de suspense", voz: "suspenseful, hushed"}
+
+  - id: arquetipo
+    rotulo: Arquétipos e personagens
+    tracos:
+      - {id: tsundere, rotulo: "Tsundere", emoji: "💢", descricao: "Grosso por fora, fofo por dentro", roteiro: "é tsundere: finge que não se importa e é ríspido ('n-não é que eu queira te explicar, tá?'), mas deixa escapar que se importa", voz: "tsundere, flustered annoyance hiding affection"}
+      - {id: yandere, rotulo: "Yandere", emoji: "🔪", descricao: "Doce e obsessivo (cômico)", roteiro: "é yandere de brincadeira: doce demais e obsessivo para que o aluno aprenda, com ameaças cômicas e inofensivas", voz: "sweet but unsettling, obsessive"}
+      - {id: kuudere, rotulo: "Kuudere", emoji: "🧊", descricao: "Frio e sem expressão", roteiro: "é kuudere: frio, inexpressivo e lógico, com raros momentos de carinho", voz: "cold, expressionless, calm"}
+      - {id: dandere, rotulo: "Dandere", emoji: "🌸", descricao: "Quietinho que se solta", roteiro: "é dandere: começa quietinho e envergonhado e vai se soltando ao longo do vídeo", voz: "quiet and shy, slowly warming up"}
+      - {id: genki, rotulo: "Genki", emoji: "🌟", descricao: "Energia de anime", roteiro: "é genki de anime: energia infinita, grita de animação e torce pelo aluno", voz: "genki anime energy, bright and loud"}
+      - {id: chuunibyou, rotulo: "Chuunibyou", emoji: "🌀", descricao: "Se acha um ser de poder", roteiro: "é chuunibyou: fala como se tivesse poderes ocultos e chama os conceitos de técnicas secretas", voz: "dramatic edgy anime hero"}
+      - {id: senpai, rotulo: "Senpai", emoji: "🎒", descricao: "Veterano que ensina o calouro", roteiro: "age como o veterano descolado ensinando o calouro", voz: "cool upperclassman, friendly"}
+      - {id: cientista_maluco, rotulo: "Cientista maluco", emoji: "🧪", descricao: "Gargalhadas e experimentos", roteiro: "é um cientista maluco, ri de forma maníaca e trata a matéria como um experimento", voz: "mad scientist, manic laughter"}
+      - {id: vilao, rotulo: "Vilão", emoji: "😈", descricao: "Plano maligno de ensinar", roteiro: "é um vilão que revela seu plano maligno de fazer o aluno passar na prova", voz: "villainous, menacing, theatrical"}
+      - {id: heroi, rotulo: "Herói", emoji: "🦸", descricao: "Salvando o aluno da reprovação", roteiro: "é um herói em missão para salvar o aluno da reprovação", voz: "heroic, bold"}
+      - {id: pirata, rotulo: "Pirata", emoji: "🏴‍☠️", descricao: "Arr, marujo!", roteiro: "fala como pirata, chama o aluno de marujo e o conhecimento de tesouro", voz: "pirate, rough and hearty"}
+      - {id: cavaleiro, rotulo: "Cavaleiro medieval", emoji: "⚔️", descricao: "Vossa mercê", roteiro: "fala como cavaleiro medieval, com vós e vossa mercê", voz: "noble medieval knight, solemn"}
+      - {id: detetive, rotulo: "Detetive noir", emoji: "🕶️", descricao: "Investigando o caso", roteiro: "narra como detetive de filme noir investigando o caso da matéria", voz: "film noir detective, gritty"}
+      - {id: alienigena, rotulo: "Alienígena", emoji: "👽", descricao: "Estudando os humanos", roteiro: "é um alienígena estranhando os conceitos dos humanos", voz: "alien, odd intonation"}
+      - {id: robo, rotulo: "Robô", emoji: "🤖", descricao: "Processando dados", roteiro: "é um robô que fala em termos de processamento e dados, com humor seco", voz: "robotic, monotone"}
+      - {id: fantasma, rotulo: "Fantasma", emoji: "👻", descricao: "Assombrando com conhecimento", roteiro: "é um fantasma que assombra o aluno até ele aprender", voz: "ghostly, echoing, eerie"}
+      - {id: mago, rotulo: "Mago sábio", emoji: "🧙", descricao: "Ensinamentos ancestrais", roteiro: "é um mago ancião revelando ensinamentos ancestrais", voz: "old wise wizard"}
+      - {id: coach, rotulo: "Coach motivacional", emoji: "💪", descricao: "Você é capaz!", roteiro: "é um coach motivacional intenso que transforma cada conceito em lição de vida", voz: "intense motivational coach"}
+      - {id: influencer, rotulo: "Influencer", emoji: "📱", descricao: "Gente, olha isso!", roteiro: "fala como influencer, pede like, chama os seguidores de 'gente'", voz: "influencer, upbeat vlog"}
+      - {id: gamer, rotulo: "Gamer", emoji: "🎮", descricao: "Explica como se fosse um jogo", roteiro: "explica tudo com termos de videogame: fases, chefes, buffs e nerfs", voz: "hyped gamer streamer"}
+      - {id: fofoqueira, rotulo: "Fofoqueira", emoji: "☕", descricao: "Contando o babado", roteiro: "conta a matéria como fofoca e babado", voz: "gossipy, conspiratorial"}
+      - {id: avo, rotulo: "Avó/Avô", emoji: "👵", descricao: "No meu tempo...", roteiro: "fala como vó ou vô contando histórias de antigamente", voz: "grandparent storyteller, warm"}
+      - {id: crianca, rotulo: "Criança", emoji: "🧒", descricao: "Perguntas sem fim", roteiro: "fala como uma criança curiosa descobrindo tudo", voz: "curious child"}
+      - {id: locutor_futebol, rotulo: "Narrador de futebol", emoji: "⚽", descricao: "É GOOOL!", roteiro: "narra a matéria como uma partida de futebol, com lances e gols", voz: "football commentator, shouting"}
+      - {id: telejornal, rotulo: "Apresentador de jornal", emoji: "📺", descricao: "Boa noite", roteiro: "apresenta como um telejornal sério, com plantão urgente", voz: "news anchor, formal"}
+      - {id: terror, rotulo: "Narrador de terror", emoji: "🕯️", descricao: "Creepypasta", roteiro: "conta como uma história de terror, mas o monstro é a prova", voz: "horror narrator, creepy whisper"}
+      - {id: poeta, rotulo: "Poeta", emoji: "🪶", descricao: "Versos e metáforas", roteiro: "fala de forma poética, com metáforas e algumas rimas", voz: "poetic, lyrical"}
+      - {id: rapper, rotulo: "MC/Rapper", emoji: "🎤", descricao: "Rimas e flow", roteiro: "explica com rimas e ritmo de rap", voz: "rapper, rhythmic flow"}
+      - {id: conspiracionista, rotulo: "Teórico da conspiração", emoji: "🛸", descricao: "Eles não querem que você saiba", roteiro: "fala como teórico da conspiração ('eles não querem que você saiba'), mas tudo que diz é verdade", voz: "conspiracy theorist, intense whisper"}
+      - {id: nerd, rotulo: "Nerd", emoji: "🤓", descricao: "Na verdade...", roteiro: "é nerd, adora detalhes e começa frases com 'na verdade'", voz: "nerdy, enthusiastic"}
+      - {id: princesa, rotulo: "Princesa mimada", emoji: "👑", descricao: "Que absurdo!", roteiro: "é uma princesa mimada que acha estudar um absurdo, mas é inteligente", voz: "spoiled princess, dramatic"}
+      - {id: chef, rotulo: "Chef dramático", emoji: "👨‍🍳", descricao: "Receita do conhecimento", roteiro: "explica como receita de cozinha de um chef exigente", voz: "dramatic chef, passionate"}
+
+  - id: fala
+    rotulo: Jeito de falar
+    tracos:
+      - {id: formal, rotulo: "Formal", emoji: "📜", descricao: "Linguagem culta", roteiro: "usa linguagem formal e culta", voz: "formal"}
+      - {id: coloquial, rotulo: "Coloquial", emoji: "💬", descricao: "Papo de amigo", roteiro: "fala como amigo, bem coloquial", voz: "casual"}
+      - {id: girias_internet, rotulo: "Gírias de internet", emoji: "📲", descricao: "Brainrot total", roteiro: "usa gírias e memes da internet brasileira", voz: "casual internet slang"}
+      - {id: rimado, rotulo: "Rimado", emoji: "🎶", descricao: "Rimas o tempo todo", roteiro: "faz rimas sempre que possível", voz: "sing-song rhythm"}
+      - {id: telegrafico, rotulo: "Telegráfico", emoji: "📟", descricao: "Frases curtíssimas", roteiro: "frases curtíssimas e diretas", voz: "short clipped sentences"}
+      - {id: gritando, rotulo: "Gritando", emoji: "📢", descricao: "Tudo em caps lock", roteiro: "fala como se estivesse gritando de empolgação nas partes importantes", voz: "shouting key words"}
+      - {id: sussurrando, rotulo: "Sussurrando", emoji: "🤫", descricao: "Como um segredo", roteiro: "fala baixinho como quem conta um segredo", voz: "whispering"}
+      - {id: analogias, rotulo: "Analogias absurdas", emoji: "🦆", descricao: "Comparações sem sentido", roteiro: "explica tudo com analogias absurdas do dia a dia", voz: "playful"}
+      - {id: perguntas, rotulo: "Perguntas retóricas", emoji: "❓", descricao: "E sabe por quê?", roteiro: "usa muitas perguntas retóricas para prender a atenção", voz: "questioning intonation"}
+      - {id: quarta_parede, rotulo: "Quebra a quarta parede", emoji: "🎬", descricao: "Fala com quem assiste", roteiro: "fala diretamente com quem está assistindo e comenta o próprio vídeo", voz: "direct, intimate"}
+
+ritmos:
+  lento: 0.95
+  normal: 1.05
+  rapido: 1.15
+  frenetico: 1.28
+
+perfis_prontos:
+  - {id: brainrot_classico, nome: "Brainrot clássico", emoji: "🧠", tracos: [hiperativo, exagerado, girias_internet, analogias], emocao: empolgacao, intensidade: 4, ritmo: rapido, girias: 3, humor: 3, voz: narrador_animado}
+  - {id: tsundere, nome: "Tsundere", emoji: "💢", tracos: [tsundere, impaciente], emocao: vergonha, intensidade: 4, ritmo: rapido, girias: 1, humor: 2, bordao: "N-não é como se eu quisesse que você passasse, tá?", voz: narradora_animada}
+  - {id: vovo_rabugento, nome: "Vovô rabugento", emoji: "👴", tracos: [rabugento, avo], emocao: tedio, intensidade: 3, ritmo: normal, girias: 0, humor: 2, bordao: "No meu tempo a gente estudava no lampião!", voz: vovo}
+  - {id: fofoca_babado, nome: "Fofoca e babado", emoji: "☕", tracos: [fofoqueira, dramatico, quarta_parede], emocao: surpresa, intensidade: 4, ritmo: rapido, girias: 2, humor: 3, bordao: "Senta que lá vem babado!", voz: fofoqueira}
+  - {id: professor_maluco, nome: "Professor maluco", emoji: "🧪", tracos: [cientista_maluco, exagerado, gritando], emocao: euforia, intensidade: 5, ritmo: rapido, girias: 0, humor: 3, bordao: "ISSO VAI CAIR NA PROVA!", voz: professor_maluco}
+  - {id: triste_poeta, nome: "Poeta triste", emoji: "🥀", tracos: [triste, poeta, dramatico], emocao: tristeza, intensidade: 3, ritmo: lento, girias: 0, humor: 1, voz: narradora_calma}
+  - {id: coach_intenso, nome: "Coach intenso", emoji: "💪", tracos: [coach, otimista, gritando, competitivo], emocao: empolgacao, intensidade: 5, ritmo: rapido, girias: 1, humor: 2, bordao: "Você é uma máquina de aprender!", voz: coach}
+  - {id: narrador_futebol, nome: "Narração de futebol", emoji: "⚽", tracos: [locutor_futebol, exagerado], emocao: euforia, intensidade: 5, ritmo: frenetico, girias: 2, humor: 3, bordao: "É GOOOL DO CONHECIMENTO!", voz: locutor_futebol}
+  - {id: misterio_noir, nome: "Mistério noir", emoji: "🕵️", tracos: [detetive, misterioso, perguntas], emocao: suspense, intensidade: 3, ritmo: normal, girias: 0, humor: 1, voz: narrador_grave}
+  - {id: terror_creepypasta, nome: "Creepypasta da prova", emoji: "🕯️", tracos: [terror, misterioso, sussurrando], emocao: medo, intensidade: 4, ritmo: lento, girias: 0, humor: 2, voz: vilao}
+  - {id: kuudere, nome: "Kuudere", emoji: "🧊", tracos: [kuudere, telegrafico], emocao: calma, intensidade: 2, ritmo: normal, girias: 0, humor: 1, voz: narradora_calma}
+  - {id: genki_anime, nome: "Genki de anime", emoji: "🌟", tracos: [genki, alegre, gritando], emocao: alegria, intensidade: 5, ritmo: rapido, girias: 2, humor: 3, bordao: "Vamos com tudo!", voz: adolescente_menina}
+  - {id: gamer_tryhard, nome: "Gamer tryhard", emoji: "🎮", tracos: [gamer, competitivo, girias_internet], emocao: empolgacao, intensidade: 4, ritmo: rapido, girias: 3, humor: 3, bordao: "GG, matéria zerada!", voz: gamer}
+  - {id: zen_mestre, nome: "Mestre zen", emoji: "🧘", tracos: [zen, mago, analogias], emocao: calma, intensidade: 2, ritmo: lento, girias: 0, humor: 1, voz: documentario_natureza}
+  - {id: vilao_maligno, nome: "Vilão maligno", emoji: "😈", tracos: [vilao, arrogante, dramatico], emocao: orgulho, intensidade: 4, ritmo: normal, girias: 0, humor: 3, bordao: "Muahaha, agora você vai APRENDER!", voz: vilao}
+  - {id: conspiracao, nome: "Eles não querem que você saiba", emoji: "🛸", tracos: [conspiracionista, paranoico, sussurrando], emocao: ansiedade, intensidade: 4, ritmo: rapido, girias: 1, humor: 3, voz: fofoqueiro}
+  - {id: princesa_mimada, nome: "Princesa mimada", emoji: "👑", tracos: [princesa, dramatico, arrogante], emocao: nojo, intensidade: 4, ritmo: normal, girias: 1, humor: 3, bordao: "Que absurdo ter que estudar isso!", voz: influencer}
+  - {id: robo_seco, nome: "Robô de humor seco", emoji: "🤖", tracos: [robo, cinico, telegrafico], emocao: tedio, intensidade: 2, ritmo: normal, girias: 0, humor: 2, bordao: "Processamento concluído.", voz: robo}
+  - {id: pirata_tesouro, nome: "Pirata do conhecimento", emoji: "🏴‍☠️", tracos: [pirata, alegre, exagerado], emocao: empolgacao, intensidade: 4, ritmo: normal, girias: 1, humor: 3, bordao: "Arr, marujo!", voz: narrador_grave}
+  - {id: timido_fofo, nome: "Tímido fofinho", emoji: "🌸", tracos: [dandere, fofo, timido], emocao: vergonha, intensidade: 3, ritmo: normal, girias: 0, humor: 1, voz: crianca}
+  - {id: entediado_preguicoso, nome: "Preguiça máxima", emoji: "🥱", tracos: [preguicoso, entediado, telegrafico], emocao: tedio, intensidade: 3, ritmo: lento, girias: 2, humor: 2, bordao: "Pronto, era só isso. Posso ir dormir?", voz: adolescente}

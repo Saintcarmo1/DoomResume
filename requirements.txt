@@ -5,7 +5,12 @@ requests>=2.31
 numpy>=1.26
 soundfile>=0.12
 
-# Narração (Kokoro, voz PT-BR). Já traz o espeak-ng embutido (pacote espeakng-loader).
+# Narração principal: Qwen3-TTS (voz natural, banco de vozes, clonagem).
+# Antes, instale o torchaudio da mesma fonte do torch:
+#   python -m pip install torchaudio --index-url https://download.pytorch.org/whl/cu126
+qwen-tts>=0.1.1
+
+# Narração alternativa leve (Kokoro). Já traz o espeak-ng embutido (pacote espeakng-loader).
 kokoro>=0.9.4
 
 # Legendas sincronizadas palavra por palavra (usa a GPU via CTranslate2)

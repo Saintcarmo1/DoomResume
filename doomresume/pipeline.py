@@ -9,6 +9,7 @@ import unicodedata
 from dataclasses import asdict
 from pathlib import Path
 
+from . import personalidades
 from .alinhamento import criar_alinhador
 from .config import Secao, caminho
 from .legendas import gerar_ass
@@ -29,6 +30,7 @@ def slug(txt: str, limite: int = 50) -> str:
 
 class Pipeline:
     def __init__(self, cfg: Secao, material: Path, refazer: str = "", so_episodios: set[int] | None = None):
+        personalidades.aplicar_no_config(cfg)  # perfil -> personalidade, emoção, ritmo e voz
         self.cfg = cfg
         self.material = material
         self.pasta = caminho(cfg.saida) / slug(material.stem)

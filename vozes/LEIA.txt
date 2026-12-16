@@ -1,0 +1,1 @@
+Banco de vozes. Cada voz é uma pasta com referencia.wav (ouça para escolher) e voz.yaml. Crie com: python criar_vozes.py

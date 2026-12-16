@@ -70,13 +70,42 @@ Todas as opções (tamanho e cor da legenda, volume da música, duração dos v�
 
 Uma apostila de 20 páginas virando 8 vídeos deve levar uns 5 a 10 minutos: a maior parte é o Qwen3 escrevendo; narração e montagem levam segundos por vídeo.
 
+## Vozes (banco de vozes)
+
+A narração usa o **Qwen3-TTS**, que fala português de forma natural e clona uma voz a partir de poucos segundos de áudio. Cada voz do banco é uma pasta em `vozes/<nome>/` com um `referencia.wav` (dá pra ouvir no Explorador).
+
+```
+python criar_vozes.py                 # cria as ~22 vozes do catálogo (narrador animado, vovô, fofoqueira, locutor de futebol...)
+python criar_vozes.py --listar        # mostra quais existem
+python criar_vozes.py --refazer gamer # não gostou do timbre? cada vez sai um diferente
+python criar_vozes.py --nova pirata "Old Brazilian pirate captain, raspy and loud"
+python criar_vozes.py --clonar minha_voz gravacao.m4a   # 8 a 20 s de fala limpa (só de quem autorizou)
+python criar_vozes.py --amostra gamer --emocao "angry"  # frase de teste
+python gerar.py apostila.pdf --voz vovo
+```
+
+## Personalidades do narrador
+
+São 89 traços e emoções em 4 grupos (temperamento, emoção, arquétipos como tsundere/kuudere/vilão/pirata, e jeito de falar) e 21 perfis prontos. O perfil muda o **jeito de escrever** o roteiro e o **jeito de falar** da voz, mas nunca o conteúdo.
+
+```
+python perfis.py                   # lista os perfis
+python perfis.py --tracos          # lista todos os traços e emoções
+python perfis.py --ver tsundere    # mostra o que o perfil manda para o roteiro e para a voz
+python perfis.py --criar "Meu chato" --tracos-ids rabugento,nerd --emocao tedio --intensidade 4 --ritmo rapido --bordao "Lá vem você"
+python gerar.py apostila.pdf --perfil tsundere
+python gerar.py apostila.pdf --instrucoes "use a gíria 'cringe' e termine chamando para a parte 2"
+```
+
 ## Arquitetura (pensando nos personagens)
 
 ```
 doomresume/
   leitura.py        extrai texto
   roteirista.py     resumo -> plano da série -> roteiros (prompts em prompts/)
-  tts/              motores de voz: kokoro, piper, espeak (teste)
+  tts/              motores de voz: qwen (padrão), kokoro, piper, espeak (teste)
+  vozes.py          banco de vozes (vozes/<nome>/referencia.wav)
+  personalidades.py traços, emoções e perfis do narrador (prompts/personalidades.yaml)
   alinhamento.py    tempo de cada palavra (whisper ou proporcional)
   legendas.py       legendas .ass animadas
   visuals/          provedores de fundo: gameplay (pronto), personagens (fase 2)

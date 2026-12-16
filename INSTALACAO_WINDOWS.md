@@ -68,6 +68,15 @@ python -m pip install --no-cache-dir -r requirements.txt
 O `Set-ExecutionPolicy` pode perguntar se você confirma: responda `S`.
 Depois do `activate`, o começo da linha do PowerShell mostra `(.venv)`. Use sempre `python -m pip` (e não só `pip`): assim os pacotes vão com certeza para o `.venv` no F:.
 
+## 6b. Voz natural (Qwen3-TTS) e banco de vozes
+Com o PowerShell na pasta do projeto:
+```
+python -m pip install --no-cache-dir torchaudio --index-url https://download.pytorch.org/whl/cu126
+python -m pip install --no-cache-dir -r requirements.txt
+python criar_vozes.py
+```
+O último comando baixa o modelo que cria vozes (~4,5 GB, vai para `F:\Programas\doomstudy\modelos\`) e cria as 22 vozes do catálogo em `F:\Programas\doomstudy\vozes\`. Ouça os `referencia.wav` de cada pasta e escolha a sua. Na primeira narração ele baixa mais um modelo (~4,5 GB), o que clona a voz.
+
 ## 7. Confira se está tudo certo
 ```
 python --version

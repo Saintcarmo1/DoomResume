@@ -68,6 +68,11 @@ class Roteirista:
         self.cfg = r
         self.llm = Ollama(r.url, r.modelo, r.temperatura, r.contexto)
         self.sistema = _sistema(r.estilo)
+        personalidade = (r.get("personalidade") or "").strip()
+        if personalidade:
+            self.sistema += f"\n\nPersonalidade do narrador:\n{personalidade}\n"
+        instrucoes = (r.get("instrucoes") or "").strip()
+        self.instrucoes = f"\n\nPedidos do usuário, siga à risca:\n{instrucoes}\n" if instrucoes else ""
         self.log = log
 
     # 1) resumir -----------------------------------------------------------
@@ -103,7 +108,7 @@ class Roteirista:
                       "então cabe 1 ideia central com 2 a 5 pontos. Ordem didática: do básico ao "
                       "avançado, cada episódio apoiado no anterior. Não repita pontos entre episódios "
                       "e não deixe nenhum ponto importante de fora.")
-        return self.llm.json(self.sistema, f"{pedido}\n\nCONTEÚDO DO MATERIAL:\n{conteudo}",
+        return self.llm.json(self.sistema, f"{pedido}{self.instrucoes}\n\nCONTEÚDO DO MATERIAL:\n{conteudo}",
                              ESQUEMA_PLANO)
 
     # 3) escrever ----------------------------------------------------------
@@ -133,6 +138,7 @@ class Roteirista:
             "imagem que combinaria com a fala (ex.: 'chocado', 'celula', 'dinheiro', 'explosao'), ou "
             "deixe vazio. Use imagem em no máximo uma a cada três falas.\n"
             "O 'titulo' deve ser curto e chamativo (até 6 palavras), sem número de parte."
+            + self.instrucoes
         )
         resp = self.llm.json(self.sistema, pedido, ESQUEMA_ROTEIRO)
         total_palavras = sum(len(f.get("texto", "").split()) for f in resp["falas"])
