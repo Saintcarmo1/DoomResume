@@ -69,12 +69,12 @@ Para gerar sem revisar, use **⚡ Gerar rápido** na tela Novo material.
 
 | Tela | Para que serve |
 |---|---|
-| **Novo material** | Arrastar o material, escolher um dos **Favoritos** e gerar. Em **Opções avançadas** (fechadas por padrão, com um resumo do que está valendo) ficam o modelo de IA, o formato (série ou vídeo único), a quantidade de vídeos, a voz, a personalidade, a velocidade da fala, o gameplay, a música e as instruções livres para o roteiro. |
-| **Roteiros** | Aba **Texto**: editar as falas, mudar a ordem (arrastando ou com Alt + setas) e ouvir uma fala. Aba **Imagens**: escolher a imagem de cada fala, com miniatura, aviso de imagem faltando, sugestões e envio na hora. Tudo é salvo sozinho, e só o que mudou é narrado de novo. |
+| **Novo material** | Arrastar o material, escolher um dos **Favoritos** e gerar. Em **Opções avançadas** (fechadas por padrão, com um resumo do que está valendo) ficam o modelo de IA, o formato (série ou vídeo único), a quantidade de vídeos, a voz, a personalidade, a velocidade da fala, o gameplay, a música e as instruções livres para o roteiro. **Quem fala**: um narrador ou **diálogo** (professor que explica e aluno confuso que pergunta, cada um com sua voz e cor de legenda). **Quiz no fim do vídeo**: pergunta com 3 opções, contagem 3-2-1 e a resposta. O material pode ser PDF, Word, **PowerPoint** (com as anotações), TXT/MD, **fotos do caderno** (arraste várias: viram um material só, lido pela IA de visão) ou o **link de uma página** (Wikipédia, artigo...). |
+| **Roteiros** | Aba **Texto**: escolher entre **3 títulos e 3 ganchos** de abertura sugeridos, editar as falas, trocar quem fala (PROF/ALUNO) no diálogo, editar o quiz, **Conferir com o material** (marca em amarelo palavras e números que não aparecem no material, para achar o que a IA inventou), mudar a ordem (arrastando ou com Alt + setas) e ouvir uma fala. Aba **Imagens**: escolher a imagem de cada fala, com miniatura, aviso de imagem faltando, sugestões e envio na hora. Tudo é salvo sozinho, e só o que mudou é narrado de novo. |
 | **Gerando** | Etapas, tempo e registro ao vivo, com botão de parar. Embaixo, a **fila** (tirar um item ou **Parar tudo**) e os trabalhos terminados, com atalho para ver o resultado. |
 | **Vídeos** | Assistir no formato de celular, trocar o gameplay ou a voz de uma parte só e abrir a pasta. **Refazer um pedaço** narra de novo só as falas que saíram estranhas (com a mesma voz). **Postar…** mostra a legenda do post com hashtags (editável, fica salva) e exporta vídeo, legenda e capa para `saida\<material>\postar\`. |
 | **Personalidades** | Perfis prontos (tsundere, vovô rabugento...) e os seus, montados com traços, emoção, intensidade, ritmo, gírias, humor e bordão. A personalidade muda o jeito de escrever e de falar, nunca o conteúdo. |
-| **Vozes** | Preparar o motor de vozes, ouvir o banco de vozes, criar uma voz pela descrição ou clonar de uma gravação de 10 a 30 s (só de quem autorizou). |
+| **Vozes** | Preparar o motor de vozes, ouvir o banco de vozes, criar ou atualizar **só as vozes que você escolher** (ou uma só, pelo botão da própria voz), criar uma voz pela descrição ou clonar de uma gravação de 10 a 30 s (só de quem autorizou). |
 | **Biblioteca** | Abas **Gameplay** (miniatura, prévia ao passar o mouse, duração), **Músicas** (ouvir) e **Imagens**. Adicione arquivos pelo botão ou arrastando para a janela, apague, ou desligue a chavinha para um gameplay ou música sair do sorteio sem apagar. |
 
 No pé da barra lateral ficam o **Verificar o PC** (Ollama, modelo, placa de vídeo, FFmpeg, vozes, gameplay, música e imagens, cada um com o botão que resolve), a **Pasta de saída**, a luz do Ollama e a versão, com **Procurar atualizações**.
@@ -139,8 +139,10 @@ O DoomResume procura versão nova ao abrir e a cada 30 minutos. Para procurar na
 | O `DoomResume.exe` avisa que fechou com erro | O motivo está no fim de `recursos\interface.log`. Para ver ao vivo, rode `python recursos\app\interface.py`. |
 | O `.exe` não acha o Python | Escreva o caminho do `pythonw.exe` na primeira linha de `recursos\python.txt` (veja com `where pythonw`). |
 | A voz saiu robótica | O motor de vozes ainda não está pronto e ele usou a voz reserva (Kokoro). Termine os passos da página Vozes. |
-| A voz saiu com sotaque de Portugal | Vozes criadas antes da 0.7.1 aparecem com a etiqueta **SOTAQUE ANTIGO** na página Vozes. Clique em **Criar ou atualizar** no topo da página (ou em **Refazer** só na voz que você usa). Se ainda puxar para Portugal, clone uma gravação sua de 20 s falando com o seu sotaque. |
+| A voz saiu com sotaque de Portugal | Vozes criadas antes da 0.7.1 aparecem com a etiqueta **SOTAQUE ANTIGO** na página Vozes. Clique em **Atualizar esta voz** na voz que você usa, ou em **Criar ou atualizar** no topo para escolher quais. Se ainda puxar para Portugal, clone uma gravação sua de 20 s falando com o seu sotaque. |
 | Saíram vídeos demais para um material pequeno | No automático é no máximo 1 vídeo a cada 5 mil caracteres (`roteiro.caracteres_por_video` no `config.yaml`). Para um número fixo, escolha a quantidade nas Opções avançadas. |
+| Fotos do caderno não são lidas | Elas usam um modelo de visão no Ollama. Rode `ollama pull qwen3-vl:8b` (o Verificar o PC avisa). Para usar outro, mude `roteiro.modelo_visao` no `config.yaml`. |
+| O roteiro falou algo que não está no material | Em Roteiros, clique em **Conferir com o material** e corrija as falas marcadas. É uma checagem por palavras: comparações e piadas também aparecem, confira com calma. |
 | A instalação do motor de vozes falhou | O motivo está em `recursos\instalacao.log`. |
 | Legendas sem a fonte Anton | O FFmpeg precisa ter libass. A versão do `winget install Gyan.FFmpeg` tem. |
 | PDF escaneado (só imagem) | Passe ele por um OCR antes, por exemplo o `ocrmypdf`. |
@@ -192,7 +194,8 @@ recursos\app\
 │   ├── inicio.py          prepara o ambiente e move pastas do formato antigo
 │   ├── atualizacao.py     procura e instala versões publicadas (tags vX.Y.Z)
 │   ├── instalacao.py      instala o motor de vozes e bibliotecas sem trocar o torch com CUDA
-│   ├── leitura.py         extrai o texto
+│   ├── leitura.py         extrai o texto (PDF, Word, PowerPoint, fotos via IA de visão, páginas web)
+│   ├── checagem.py        confere as falas contra o material (palavras inventadas)
 │   ├── roteirista.py      resumo → plano da série → roteiros
 │   ├── favoritos.py       estilos de roteiro e os 3 favoritos
 │   ├── biblioteca.py      gameplay, músicas e imagens: ligados/desligados, miniaturas, duração
@@ -203,7 +206,7 @@ recursos\app\
 │   ├── tts\               motores de voz: qwen, kokoro, piper, espeak (teste)
 │   ├── alinhamento.py     tempo de cada palavra
 │   ├── legendas.py        legendas .ass animadas
-│   ├── visuals\           fundo: gameplay (pronto), personagens (fase 2)
+│   ├── visuals\           fundo de gameplay
 │   ├── montagem.py        FFmpeg
 │   ├── pipeline.py        junta tudo, com cache por etapa
 │   └── gui\               servidor local (FastAPI) + telas (HTML/CSS/JS) na janela pywebview
@@ -226,6 +229,7 @@ python recursos\app\tests\teste_organizacao.py     # pastas, config e atualizaç
 python recursos\app\tests\teste_revisao.py         # correções da revisão 0.3.1
 python recursos\app\tests\teste_etapa2.py          # favoritos, Roteiros, Verificar o PC, Biblioteca, fila, refazer fala, postar
 python recursos\app\tests\teste_sotaque_episodios.py # sotaque brasileiro e número de vídeos no automático
+python recursos\app\tests\teste_etapa3.py          # diálogo, quiz, ganchos/títulos, checagem, PowerPoint, fotos, link, vozes escolhidas
 ```
 
 ### Publicar uma versão

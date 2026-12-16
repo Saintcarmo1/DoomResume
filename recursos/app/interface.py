@@ -46,6 +46,47 @@ for _aviso in _avisos:
     print(_aviso)
 
 
+ICONE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lancador", "icone.ico")
+
+
+def _id_do_app() -> None:
+    """No Windows a barra de tarefas agrupava a janela com o pythonw.exe e mostrava o ícone do Python.
+    Um AppUserModelID próprio separa o DoomResume e faz a barra usar o ícone da janela."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("DoomResume.App")
+    except Exception as e:  # noqa: BLE001
+        print(f"Não deu para separar o ícone na barra de tarefas: {e}")
+
+
+def _icone_na_janela(janela) -> None:
+    """Põe o ícone do DoomResume (o "D" amarelo) na janela: título, barra de tarefas e Alt+Tab."""
+    if sys.platform != "win32" or not os.path.exists(ICONE):
+        return
+    try:
+        import ctypes
+        u = ctypes.windll.user32
+        u.LoadImageW.restype = ctypes.c_void_p
+        u.LoadImageW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+        u.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
+        u.FindWindowW.restype = ctypes.c_void_p
+        hwnd = None
+        try:
+            hwnd = int(janela.native.Handle.ToInt64())  # pywebview com WinForms (o padrão no Windows)
+        except Exception:  # noqa: BLE001
+            hwnd = u.FindWindowW(None, "DoomResume")
+        if not hwnd:
+            return
+        for tipo, lado in ((1, 32), (0, 16)):  # ICON_BIG, ICON_SMALL
+            h = u.LoadImageW(None, ICONE, 1, lado, lado, 0x10)  # IMAGE_ICON, LR_LOADFROMFILE
+            if h:
+                u.SendMessageW(hwnd, 0x0080, tipo, h)  # WM_SETICON
+    except Exception as e:  # noqa: BLE001
+        print(f"Não deu para pôr o ícone na janela: {e}")
+
+
 def porta_livre(preferida: int) -> int:
     for porta in (preferida, 0):
         with socket.socket() as s:
@@ -87,9 +128,14 @@ def main() -> int:
         except ImportError:
             print("pywebview não instalado (python -m pip install pywebview). Abrindo no navegador.")
         else:
-            webview.create_window("DoomResume", url, width=1280, height=820, min_size=(980, 640),
-                                  background_color="#ECE8F7")
-            webview.start()
+            _id_do_app()
+            janela = webview.create_window("DoomResume", url, width=1280, height=820, min_size=(980, 640),
+                                           background_color="#ECE8F7")
+            janela.events.shown += lambda *_: _icone_na_janela(janela)
+            try:
+                webview.start(icon=ICONE)  # o icon só vale no Linux; no Windows quem põe é _icone_na_janela
+            except TypeError:  # pywebview antigo, sem o parâmetro icon
+                webview.start()
             servidor.should_exit = True
             return 0
 

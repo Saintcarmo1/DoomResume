@@ -37,11 +37,43 @@ def assinatura_cfg(cfg: Secao, motor: str | None = None, voz: str | None = None)
     return "|".join(partes)
 
 
+def cfg_dialogo(cfg: Secao) -> Secao:
+    """O cfg da segunda voz do modo diálogo (quem pergunta): outra voz, sem a emoção do perfil."""
+    import copy
+    c = Secao(copy.deepcopy(dict(cfg)))
+    n = c["narracao"]
+    n["voz"] = n.get("voz_dialogo") or "narradora_animada"
+    n["voz_reserva"] = n.get("voz_reserva_dialogo") or "pf_dora"
+    n["emocao"] = ""
+    return c
+
+
+def assinatura_roteiro(motor: "MotorTTS", motor_b: "MotorTTS | None", dialogo: bool) -> str:
+    """O que fica guardado em roteiro_tempos.json: a voz principal e, no diálogo, a segunda (|b:...)."""
+    return motor.assinatura + (f"|b:{motor_b.assinatura}" if dialogo and motor_b is not None else "")
+
+
+def precisa_renarrar_roteiro(cfg: Secao, guardada: str | None, dialogo: bool) -> bool:
+    if not guardada:
+        return False
+    base, _, b = guardada.partition("|b:")
+    if precisa_renarrar(cfg, base):
+        return True
+    if not dialogo:
+        return bool(b)
+    return not b or precisa_renarrar(cfg_dialogo(cfg), b)
+
+
 def usar_assinatura(cfg: Secao, assinatura: str | None) -> None:
     """Põe no cfg a voz com que uma narração guardada foi feita (o contrário de assinatura_cfg).
     Serve para refazer só um pedaço com a mesma voz, mesmo que a voz padrão tenha mudado depois."""
     if not assinatura:
         return
+    assinatura, _, b = assinatura.partition("|b:")
+    if b:
+        partes_b = b.split("|")
+        if len(partes_b) >= 2:
+            cfg["narracao"]["voz_dialogo"] = cfg["narracao"]["voz_reserva_dialogo"] = partes_b[1]
     partes = assinatura.split("|")
     n = cfg["narracao"]
     try:
@@ -121,18 +153,51 @@ def criar_motor(cfg: Secao, log=print) -> MotorTTS:
     return motor
 
 
-def narrar_roteiro(motor: MotorTTS, roteiro: Roteiro, destino: Path, pausa: float) -> float:
-    """Gera a narração do roteiro inteiro, preenche inicio/fim de cada fala, retorna a duração."""
+def criar_motor_b(cfg: Secao, motor: MotorTTS, log=print) -> MotorTTS:
+    """A segunda voz do diálogo. Com o Qwen3-TTS usa o mesmo modelo já carregado (só outra referência),
+    para não ocupar a placa de vídeo duas vezes."""
+    cb = cfg_dialogo(cfg)
+    if motor.__class__.__name__ == "QwenTTS" and cb.narracao.motor == "qwen" and qwen_pronto(cb):
+        from .. import vozes
+        b = motor.outra_voz(vozes.obter(cb.narracao.voz))
+        b.assinatura = assinatura_cfg(cb)
+        return b
+    return criar_motor(cb, log)
+
+
+def fala_com_motor(fala, motor: MotorTTS, motor_b: MotorTTS | None) -> np.ndarray:
+    """Áudio de uma fala, com a voz certa (no diálogo, "b" fala com a segunda voz). A velocidade final
+    é a do motor principal (aplicada no áudio inteiro): a da segunda voz é acertada aqui."""
+    if motor_b is None or fala.quem != "b":
+        return _aparar(motor.falar(fala.texto), motor.taxa)
+    audio = _aparar(motor_b.falar(fala.texto), motor_b.taxa)
+    if motor_b.taxa != motor.taxa:
+        n = int(len(audio) * motor.taxa / motor_b.taxa)
+        audio = np.interp(np.linspace(0, len(audio) - 1, n), np.arange(len(audio)), audio).astype(np.float32)
+    va = float(getattr(motor, "velocidade_externa", 1.0) or 1.0)
+    vb = float(getattr(motor_b, "velocidade_externa", 1.0) or 1.0)
+    if abs(vb / va - 1.0) > 0.01:
+        audio = acelerar(audio, motor.taxa, vb / va)
+    return audio
+
+
+def narrar_roteiro(motor: MotorTTS, roteiro: Roteiro, destino: Path, pausa: float,
+                   motor_b: MotorTTS | None = None, pausa_quiz: float = 3.0) -> float:
+    """Gera a narração do roteiro inteiro, preenche inicio/fim de cada fala, retorna a duração.
+    Depois da pergunta do quiz fica um silêncio maior (a contagem regressiva aparece na tela)."""
     pedacos = []
     silencio = np.zeros(int(motor.taxa * pausa), dtype=np.float32)
+    v = float(getattr(motor, "velocidade_externa", 1.0) or 1.0)
+    contagem = np.zeros(int(motor.taxa * pausa_quiz * v), dtype=np.float32)  # depois de acelerar, ~pausa_quiz
     t = 0.0
     for fala in roteiro.falas:
-        audio = _aparar(motor.falar(fala.texto), motor.taxa)
+        audio = fala_com_motor(fala, motor, motor_b)
         fala.inicio = t
         t += len(audio) / motor.taxa
         fala.fim = t
-        pedacos += [audio, silencio]
-        t += pausa
+        espera = contagem if fala.tipo == "quiz_pergunta" else silencio
+        pedacos += [audio, espera]
+        t += len(espera) / motor.taxa
     audio = np.concatenate(pedacos) if pedacos else np.zeros(1, dtype=np.float32)
     v = float(getattr(motor, "velocidade_externa", 1.0) or 1.0)
     if abs(v - 1.0) > 0.01:
