@@ -88,7 +88,7 @@ Para a fase 2, o roteiro ganha um campo `personagem` por fala, cada personagem t
 
 ## Teste sem GPU
 
-`python tests/teste_ponta_a_ponta.py` roda o pipeline inteiro com um Ollama falso, voz do espeak e gameplay sintético. Serve para conferir a instalação do FFmpeg.
+`python tests/teste_ponta_a_ponta.py` roda o pipeline inteiro com um Ollama falso, voz do espeak e gameplay sintético. Serve para conferir a instalação do FFmpeg (esse teste precisa do espeak-ng instalado no sistema, o uso normal não).
 
 ## Problemas comuns
 
