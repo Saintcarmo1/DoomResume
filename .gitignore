@@ -7,3 +7,7 @@ assets/musica/*
 assets/imagens/*
 !assets/*/LEIA.txt
 modelos/
+
+# material de estudo do usuário
+*.pdf
+*.docx
