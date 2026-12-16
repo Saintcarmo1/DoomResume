@@ -6,7 +6,7 @@
 
 <p align="center">
   Transforma material de estudo em vídeos curtos no estilo doomscrolling.<br>
-  <b>Versão 1.1.0</b> · 100% local · Windows + placa NVIDIA de 3 a 24 GB
+  <b>Versão 1.1.1</b> · 100% local · Windows + placa NVIDIA de 3 a 24 GB
 </p>
 
 ---
@@ -45,7 +45,7 @@ Tudo roda no seu PC: nenhuma API paga, nenhum arquivo sai da máquina.
 
 **Com o instalador (recomendado):** baixe o **`DoomResume-Setup-X.Y.Z.exe`** na última versão em [Releases](https://github.com/Saintcarmo1/doomstudy/releases) e abra. Ele vai por etapas:
 
-1. **Pasta** do programa (padrão: `%LOCALAPPDATA%\Programs\DoomResume`; escolha um disco com uns 30 GB livres).
+1. **Pasta** do programa (padrão: `%LOCALAPPDATA%\Programs\DoomResume`; escolha um disco com uns 30 GB livres). **Tudo fica nela:** um Python próprio com as bibliotecas de IA (`recursos\python`), Git, FFmpeg e Ollama quando o PC não tem (`recursos\programas`), os modelos do Ollama, das vozes e do Whisper (`recursos\modelos`) e os vídeos (`saida`). O cache de downloads do pip é apagado no fim. O que já estiver instalado no PC é reaproveitado, e os modelos que o Ollama já tem continuam onde estão.
 2. **Placa de vídeo:** ele encontra a sua e indica o perfil (3–4, 6, 8, 12 ou 24 GB). Em **Personalizado** você digita qualquer modelo do Ollama e escolhe a voz 1.7B ou 0.6B.
 3. **O que instalar:** baixar já o modelo de IA do perfil e criar o atalho na Área de trabalho.
 4. **Instalação:** uma janela mostra cada passo (Python, Git, FFmpeg, Ollama, torch com a placa, bibliotecas, modelo, permissões e atalhos).

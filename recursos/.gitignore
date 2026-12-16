@@ -3,8 +3,11 @@ __pycache__/
 *.pyc
 .venv/
 
-# Modelos de IA baixados (vários GB)
+# Modelos de IA baixados (vários GB), e o Python, programas e cache que o instalador põe aqui
 modelos/
+python/
+programas/
+cache/
 
 # Seus arquivos: gameplay, músicas e imagens
 gameplay/*
