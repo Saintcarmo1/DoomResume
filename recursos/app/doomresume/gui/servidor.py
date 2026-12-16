@@ -124,6 +124,7 @@ class Pedido(BaseModel):
 class Abrir(BaseModel):
     projeto: Optional[str] = None
     arquivo: Optional[str] = None
+    recurso: Optional[str] = None  # gameplay | musica | imagens: abre essa pasta de recursos/
 
 
 class Amostra(BaseModel):
@@ -469,6 +470,66 @@ def criar_app() -> FastAPI:
             "padrao": padrao, "pasta_saida": str(pasta_saida()),
         }
 
+    @app.get("/api/verificacao")
+    def verificacao():
+        """Assistente da primeira vez: o que falta no PC para gerar vídeos, com o que fazer em cada caso."""
+        cfg = carregar()
+        itens = []
+
+        def item(id_, nome, estado, texto, acao=None):
+            itens.append({"id": id_, "nome": nome, "estado": estado, "texto": texto, "acao": acao})
+
+        ok, modelos = modelos_ollama(cfg.roteiro.url)
+        if not ok:
+            item("ollama", "Ollama (a IA que escreve os roteiros)", "erro",
+                 "Não respondeu. Abra o Ollama (ícone da lhama perto do relógio) e clique em Verificar de novo.")
+        else:
+            item("ollama", "Ollama (a IA que escreve os roteiros)", "ok", "Aberto e respondendo.")
+            m = cfg.roteiro.modelo
+            if m in modelos or f"{m}:latest" in modelos:
+                item("modelo", f"Modelo de texto {m}", "ok", "Baixado.")
+            else:
+                item("modelo", f"Modelo de texto {m}", "erro",
+                     f"Não está baixado. Abra o Prompt de Comando e rode: ollama pull {m}"
+                     + (f" (ou escolha um que você já tem: {', '.join(modelos[:4])})" if modelos else ""))
+        gpu = info_gpu()
+        I = _modulo("instalacao")
+        torch_v = I.versao_torch() if I else None
+        if gpu and (not torch_v or I.torch_usa_gpu(torch_v)):
+            item("gpu", "Placa de vídeo", "ok", f"{gpu['nome']} com {round(gpu['total_mb'] / 1024)} GB.")
+        elif gpu:
+            item("gpu", "Placa de vídeo", "aviso",
+                 f"{gpu['nome']} encontrada, mas o torch instalado ({torch_v}) só usa o processador: a voz vai ficar bem lenta.")
+        else:
+            item("gpu", "Placa de vídeo", "aviso", "Nenhuma placa NVIDIA encontrada: tudo funciona, mas bem mais devagar.")
+        if shutil.which("ffmpeg"):
+            item("ffmpeg", "FFmpeg (monta os vídeos)", "ok", "Encontrado.")
+        else:
+            item("ffmpeg", "FFmpeg (monta os vídeos)", "erro",
+                 "Não encontrado. Instale pelo Prompt de Comando com: winget install ffmpeg, e reabra o DoomResume.")
+        if cfg.narracao.motor == "qwen" and I is not None:
+            V = _modulo("vozes")
+            prontas = len(V.listar()) if V else 0
+            if not I.motor_instalado():
+                item("vozes", "Vozes naturais (Qwen3-TTS)", "aviso",
+                     "Ainda não instaladas: os vídeos saem com a voz reserva, mais robótica.", "vozes")
+            elif not prontas:
+                item("vozes", "Vozes naturais (Qwen3-TTS)", "aviso",
+                     "Motor instalado, mas nenhuma voz criada ainda.", "vozes")
+            else:
+                item("vozes", "Vozes naturais (Qwen3-TTS)", "ok", f"{prontas} voz{'es' if prontas > 1 else ''} pronta{'s' if prontas > 1 else ''}.")
+        n = contar(caminho(cfg.fundo.pasta), EXT_VIDEO)
+        item("gameplay", "Vídeos de gameplay", "ok" if n else "erro",
+             f"{n} vídeo{'s' if n > 1 else ''} para sortear." if n else
+             "Nenhum ainda. Coloque pelo menos um vídeo (Minecraft parkour, Subway Surfers...) na pasta.", "gameplay")
+        n = contar(caminho(cfg.musica.pasta), EXT_AUDIO)
+        item("musica", "Músicas de fundo (opcional)", "ok" if n else "aviso",
+             f"{n} música{'s' if n > 1 else ''}." if n else "Nenhuma: os vídeos saem sem música de fundo.", "musica")
+        n = contar(caminho(cfg.imagens.pasta), {".png", ".jpg", ".jpeg", ".webp"})
+        item("imagens", "Imagens e memes (opcional)", "ok" if n else "aviso",
+             f"{n} {'imagens' if n > 1 else 'imagem'}." if n else "Nenhuma: os vídeos saem sem as imagens que pipocam.", "imagens")
+        return {"itens": itens, "pronto": not any(i["estado"] == "erro" for i in itens)}
+
     @app.get("/api/projetos")
     def projetos():
         base = pasta_saida()
@@ -634,7 +695,10 @@ def criar_app() -> FastAPI:
     @app.post("/api/abrir-pasta")
     def abrir_pasta(ab: Abrir):
         alvo = pasta_saida()
-        if ab.projeto:
+        if ab.recurso in ("gameplay", "musica", "imagens"):
+            cfg = carregar()
+            alvo = caminho({"gameplay": cfg.fundo.pasta, "musica": cfg.musica.pasta, "imagens": cfg.imagens.pasta}[ab.recurso])
+        elif ab.projeto:
             alvo = pasta_projeto(ab.projeto) / "videos"
             if not alvo.is_dir():
                 alvo = alvo.parent

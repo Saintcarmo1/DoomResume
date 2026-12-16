@@ -354,3 +354,30 @@ label.btn.desligado { opacity: .45; pointer-events: none; }
 .miniatura .mais { position: absolute; right: 3px; bottom: 3px; background: rgba(0, 0, 0, .65); color: #fff; border-radius: 5px; padding: 0 4px; font-size: 10px; font-weight: 700; }
 .miniatura.falta { background: rgba(214, 54, 75, .1); color: var(--erro); font-weight: 700; }
 .fala-img .btn { flex-shrink: 0; }
+
+/* opções avançadas (tela Novo) */
+.avancadas { background: var(--card); border-radius: 16px; }
+.avancadas > summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 16px;
+}
+.avancadas > summary::-webkit-details-marker { display: none; }
+.avancadas > summary:hover { background: var(--line); }
+.avancadas-titulo { font-weight: 700; white-space: nowrap; }
+.avancadas #avancadas-resumo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.avancadas .seta { flex-shrink: 0; color: var(--tx2); transition: transform .15s; }
+.avancadas[open] .seta { transform: rotate(90deg); }
+.avancadas[open] #avancadas-resumo { visibility: hidden; }
+.avancadas-corpo { display: flex; flex-direction: column; gap: 16px; padding: 4px 12px 14px; }
+.avancadas-corpo .cartao { background: var(--card2); }
+
+/* verificar o PC */
+.verif { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--line); }
+.verif:first-child { border-top: 0; }
+.verif .bola { width: 20px; height: 20px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; font-weight: 800; margin-top: 1px; }
+.verif.v-ok .bola { background: var(--ok); }
+.verif.v-aviso .bola { background: #E0A42B; }
+.verif.v-erro .bola { background: var(--erro); }
+.verif .corpo { flex: 1; min-width: 0; }
+.verif .corpo strong { display: block; font-size: 13px; }
+.verif .corpo span { font-size: 12px; color: var(--tx2); line-height: 1.45; }
+.verif .btn { flex-shrink: 0; }

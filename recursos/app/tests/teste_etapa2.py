@@ -101,11 +101,23 @@ def teste_imagens(cli: TestClient) -> None:
     print("OK aba Imagens: achar, miniatura e enviar imagem")
 
 
+def teste_verificacao(cli: TestClient) -> None:
+    d = cli.get("/api/verificacao").json()
+    ids = {i["id"]: i for i in d["itens"]}
+    assert {"ollama", "gpu", "ffmpeg", "gameplay", "musica", "imagens"} <= set(ids), ids
+    assert ids["gameplay"]["estado"] == "erro" and ids["gameplay"]["acao"] == "gameplay"
+    assert ids["imagens"]["estado"] == "ok" and ids["imagens"]["texto"] == "3 imagens."
+    assert ids["musica"]["estado"] == "aviso"
+    assert d["pronto"] is False
+    print("OK verificar o PC")
+
+
 def main() -> None:
     try:
         cli = TestClient(criar_app())
         teste_favoritos(cli)
         teste_imagens(cli)
+        teste_verificacao(cli)
     finally:
         shutil.rmtree(TMP, ignore_errors=True)
 
