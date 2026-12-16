@@ -202,21 +202,18 @@ def teste_atualizacao(tmp: Path) -> None:
         # requirements.txt mudou: instala (aqui um "pip" falso que só registra a chamada)
         escrever(dev / "recursos" / "app" / "requirements.txt", "pyyaml\nnumpy\n")
         publicar(dev, "gerar.py", "v11", "Nova biblioteca", versao="0.11.0")
-        falso = escrever(tmp / "pip_falso.py", "import sys\n")
-        atualizacao._python = lambda: sys.executable
-        original_run = subprocess.run
+        from doomresume import instalacao
+        original_instalar = instalacao.instalar_requisitos
 
-        def run_falso(cmd, *a, **kw):
-            if cmd[1:3] == ["-m", "pip"]:
-                instalou.append(cmd)
-                cmd = [cmd[0], str(falso), *cmd[3:]]
-            return original_run(cmd, *a, **kw)
+        def instalar_falso(log, requisitos):  # o pip de verdade fica para o teste_instalacao
+            instalou.append(["pip", "install", "-r", str(requisitos)])
+            return True
 
-        atualizacao.subprocess.run = run_falso
+        instalacao.instalar_requisitos = instalar_falso
         try:
             r = atualizacao.atualizar(lambda *_: None)
         finally:
-            atualizacao.subprocess.run = original_run
+            instalacao.instalar_requisitos = original_instalar
         assert r["ok"] and r["bibliotecas"] and r["versao"] == "0.11.0", r
         assert instalou and instalou[0][-1].endswith("requirements.txt"), instalou
         assert gerar.read_text() == "v11"

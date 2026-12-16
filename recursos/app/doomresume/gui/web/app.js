@@ -331,7 +331,7 @@ async function terminou(t) {
 }
 
 function etapasDoTrabalho(t) {
-  if (t.tipo === "vozes") return [{ id: "vozes", nome: "Criar vozes do catálogo" }];
+  if (t.tipo === "vozes") return [{ id: "modelos", nome: "Baixar os modelos de voz (só na primeira vez)" }, { id: "vozes", nome: "Criar as vozes do catálogo" }];
   return t.tipo === "roteiro" ? t.etapas.slice(0, 4) : t.etapas;
 }
 
@@ -768,7 +768,10 @@ async function carregarVozes() {
   $("#grade-vozes").hidden = $("#lateral-vozes").hidden = !d.disponivel;
   if (!d.disponivel) return;
   const faltam = d.vozes.filter((v) => !v.pronta).length;
-  $("#vozes-todas").hidden = !faltam;
+  const m = d.motor && !d.motor.erro ? d.motor : null;
+  const instalado = !m || m.instalado;
+  desenharMotor(m, d.vozes.length, faltam);
+  $("#vozes-todas").hidden = !faltam || !$("#motor-vozes").hidden;
   $("#vozes-todas").textContent = `Criar as ${faltam} vozes que faltam`;
   $("#grade-vozes").innerHTML = d.vozes.map((v) => `<div class="voz${v.nome === S.op.voz ? " on" : ""}${v.pronta ? "" : " falta"}">
     <div class="cab"><strong>${esc(v.nome.replace(/_/g, " "))}</strong>${v.nome === S.op.voz ? `<span class="tag">EM USO</span>` : ""}</div>
@@ -781,6 +784,58 @@ async function carregarVozes() {
   g.querySelectorAll("[data-ouvir]").forEach((b) => (b.onclick = () => { const a = $("#audio-amostra"); a.src = b.dataset.ouvir + "?t=" + Date.now(); a.play(); }));
   g.querySelectorAll("[data-usar]").forEach((b) => (b.onclick = () => { S.op.voz = b.dataset.usar; desenharOpcoes(); carregarVozes(); aviso("Voz escolhida para os próximos vídeos."); }));
   g.querySelectorAll("[data-refazer]").forEach((b) => (b.onclick = () => acaoVoz(b, `/api/vozes/${encodeURIComponent(b.dataset.refazer)}/refazer`, {})));
+  // Sem o motor instalado, criar/clonar não funciona: os botões esperam o passo 1.
+  const semMotor = "Instale o motor de vozes primeiro (no topo da página).";
+  [...g.querySelectorAll("[data-refazer]"), $("#voz-criar"), $("#clone-arquivo")].forEach((b) => {
+    b.disabled = !instalado;
+    b.title = instalado ? (b.dataset.refazer ? "Gerar de novo a partir da descrição" : "") : semMotor;
+  });
+  $("#clone-arquivo").parentElement.classList.toggle("desligado", !instalado);
+}
+
+function desenharMotor(m, total, faltam) {
+  const card = $("#motor-vozes");
+  if (!m) { card.hidden = true; return; }
+  const modelosOk = m.modelos.every((x) => x.baixado);
+  card.hidden = m.instalado && modelosOk && !faltam && m.gpu && m.motor_config === "qwen";
+  const passo = (feito, titulo, dica, botao = "") => `<div class="etapa${feito ? " feita" : ""}"><span class="bola">${feito ? "✓" : ""}</span>
+    <span class="nome">${titulo}<small>${dica}</small></span>${botao}</div>`;
+  const criar = !modelosOk && faltam ? `Baixar e criar as ${faltam} vozes` : faltam ? `Criar as ${faltam} vozes` : "Baixar os modelos";
+  $("#passos-motor").innerHTML = [
+    passo(m.instalado, "Instalar o motor de vozes (Qwen3-TTS)",
+      m.instalado ? "Instalado." : "O DoomResume fecha, instala numa janela preta (uns minutos) e abre de novo sozinho.",
+      m.instalado ? "" : `<button class="btn pri" id="motor-instalar">Instalar</button>`),
+    passo(modelosOk, "Baixar os modelos de voz (uns 9 GB)",
+      modelosOk ? "Baixados em recursos/modelos." : "Baixam junto com o próximo passo, só na primeira vez."),
+    passo(!faltam, "Criar as vozes do catálogo",
+      `${total - faltam} de ${total} prontas. Leva alguns minutos na placa de vídeo; o andamento aparece em Gerando.`,
+      m.instalado && (faltam || !modelosOk) ? `<button class="btn pri" id="motor-criar">${criar}</button>` : ""),
+  ].join("");
+  const alertas = [];
+  if (m.torch && !m.gpu) alertas.push(`O torch instalado (${m.torch}) não usa a placa de vídeo: as vozes vão funcionar, mas bem devagar.`);
+  if (m.motor_config !== "qwen") alertas.push(`O seu recursos/config.yaml manda narrar com "${m.motor_config}". Para usar estas vozes, troque narracao.motor para qwen.`);
+  $("#motor-alerta").hidden = !alertas.length;
+  $("#motor-alerta").textContent = alertas.join(" ");
+  if ($("#motor-instalar")) $("#motor-instalar").onclick = instalarMotor;
+  if ($("#motor-criar")) $("#motor-criar").onclick = criarCatalogo;
+}
+
+async function instalarMotor() {
+  if (!confirm("Instalar o motor de vozes agora?\n\nO DoomResume vai fechar, instalar numa janela preta (uns minutos, baixa cerca de 1 GB) e abrir de novo sozinho quando terminar. Não feche a janela preta.")) return;
+  try {
+    await enviarJSON("/api/vozes/instalar-motor", "POST", {});
+    aviso("Fechando para instalar… o DoomResume abre de novo sozinho.");
+  } catch (e) { aviso(e.message, true); }
+}
+
+async function criarCatalogo() {
+  if (!confirm("Criar as vozes do catálogo que ainda faltam?\n\nNa primeira vez baixa os modelos de voz (uns 9 GB, ficam em recursos/modelos). Depois cada voz leva uns segundos na placa de vídeo.")) return;
+  try {
+    S.trabalho = await enviarJSON("/api/vozes/criar-catalogo", "POST", {});
+    ultimoEstado = "rodando";
+    ir("gerando");
+    acompanhar();
+  } catch (e) { aviso(e.message, true); }
 }
 
 async function acaoVoz(botao, url, corpo, opcoes = null) {
@@ -799,15 +854,7 @@ async function acaoVoz(botao, url, corpo, opcoes = null) {
 }
 
 function ligarVozes() {
-  $("#vozes-todas").onclick = async () => {
-    if (!confirm("Criar todas as vozes do catálogo que ainda faltam? Na primeira vez baixa uns 4,5 GB e leva alguns minutos.")) return;
-    try {
-      S.trabalho = await enviarJSON("/api/vozes/criar-catalogo", "POST", {});
-      ultimoEstado = "rodando";
-      ir("gerando");
-      acompanhar();
-    } catch (e) { aviso(e.message, true); }
-  };
+  $("#vozes-todas").onclick = criarCatalogo;
   $("#voz-criar").onclick = () => acaoVoz($("#voz-criar"), "/api/vozes/criar", { nome: $("#voz-nome").value, descricao: $("#voz-descricao").value });
   $("#clone-arquivo").onchange = (e) => {
     const arq = e.target.files[0];

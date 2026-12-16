@@ -111,11 +111,8 @@ def atualizar(log=print) -> dict:
     bibliotecas = any(m.endswith("requirements.txt") for m in mudou)
     if bibliotecas:
         log("A lista de bibliotecas mudou: instalando o que falta…")
-        p = subprocess.run([_python(), "-m", "pip", "install", "-r", str(REQUISITOS)], capture_output=True,
-                           text=True, encoding="utf-8", errors="replace", timeout=3600,
-                           **({"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}))
-        log(p.stdout[-3000:] + p.stderr[-3000:])
-        if p.returncode != 0:
+        from . import instalacao  # trava o torch com placa de vídeo: o pip trocaria por um que só usa a CPU
+        if not instalacao.instalar_requisitos(log, REQUISITOS):
             return {"ok": False, "erro": "O código foi atualizado, mas a instalação das bibliotecas falhou. "
                                          "Veja o registro em recursos/interface.log.", "reiniciar": True}
     return {"ok": True, "reiniciar": True, "bibliotecas": bibliotecas, "versao": ultima.lstrip("v")}
