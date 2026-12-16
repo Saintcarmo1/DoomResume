@@ -32,10 +32,16 @@ BANCO = RECURSOS / "vozes"
 CATALOGO = BANCO / "catalogo.yaml"
 MINHAS = BANCO / "minhas.yaml"  # descrições criadas por você com --nova
 
+# A referência define o sotaque de tudo que a voz fala depois (o clone copia o jeito de falar dela).
+# Por isso o texto é cheio de marcas que só existem no português do Brasil: "cê", "tá", "tô",
+# gerúndio ("tô falando", em Portugal seria "estou a falar"), "a gente", "né", "legal", "cara".
 TEXTO_REFERENCIA_PADRAO = (
-    "Olha só, você não vai acreditar no que eu descobri hoje. Parece mentira, mas é a pura "
-    "verdade, e o melhor: isso cai em todas as provas. Presta atenção que eu vou te explicar rapidinho."
+    "Cara, cê não vai acreditar no que eu tô descobrindo hoje, sério. A gente acha que é difícil, "
+    "né, mas tá tudo ligado. Então presta atenção que eu vou te explicar rapidinho, beleza? Vai ser legal demais."
 )
+# Sobe quando o jeito de criar as vozes muda: as vozes criadas antes aparecem como "para atualizar".
+# 2 = sotaque brasileiro forçado (as da versão 1 saíam com sotaque de Portugal).
+VERSAO_VOZES = 2
 
 
 @dataclass
@@ -47,6 +53,7 @@ class Voz:
     origem: str = "design"         # design | gravacao
     genero: str = ""               # masculina | feminina | neutra
     tags: list[str] = field(default_factory=list)
+    versao: int = 0                # VERSAO_VOZES de quando foi criada (só vozes por descrição)
 
     @property
     def pasta(self) -> Path:
@@ -59,6 +66,17 @@ class Voz:
     @property
     def pronta(self) -> bool:
         return self.arquivo.exists() and (self.pasta / "voz.yaml").exists()
+
+    @property
+    def desatualizada(self) -> bool:
+        """Criada por descrição numa versão antiga (ex.: com sotaque de Portugal): dá para recriar."""
+        if self.origem != "design" or not self.pronta:
+            return False
+        try:
+            salva = yaml.safe_load((self.pasta / "voz.yaml").read_text(encoding="utf-8")) or {}
+        except (OSError, yaml.YAMLError):
+            return False
+        return int(salva.get("versao") or 0) < VERSAO_VOZES
 
 
 def nome_valido(nome: str) -> str:
@@ -204,7 +222,8 @@ def criar_por_descricao(nome: str, instrucao: str, descricao: str = "", genero: 
     """Cria (ou recria) uma voz a partir de uma descrição. Cada vez sai um timbre um pouco
     diferente: se não gostar, é só refazer."""
     voz = Voz(nome=nome_valido(nome), descricao=descricao or instrucao[:80], instrucao=instrucao,
-              texto_referencia=texto, origem="design", genero=genero, tags=list(tags or []))
+              texto_referencia=texto, origem="design", genero=genero, tags=list(tags or []),
+              versao=VERSAO_VOZES)
     if guardar_no_catalogo and voz.nome not in {v.nome for v in _ler_lista(CATALOGO)}:
         adicionar_ao_catalogo(voz)
     proprio = projetista is None
@@ -222,7 +241,8 @@ def criar_por_descricao(nome: str, instrucao: str, descricao: str = "", genero: 
 
 def criar_do_catalogo(nomes: list[str] | None = None, refazer: bool = False, cfg=None,
                       projetista=None, log=print) -> list[Voz]:
-    alvo = [v for v in catalogo() if (not nomes or v.nome in nomes) and (refazer or not v.pronta)]
+    alvo = [v for v in catalogo()
+            if (not nomes or v.nome in nomes) and (refazer or not v.pronta or v.desatualizada)]
     if not alvo:
         log("Todas as vozes do catálogo já existem.")
         return []
@@ -235,7 +255,7 @@ def criar_do_catalogo(nomes: list[str] | None = None, refazer: bool = False, cfg
             log(f"[{i}/{len(alvo)}] {v.nome}: {v.descricao}")
             feitas.append(criar_por_descricao(
                 v.nome, v.instrucao, v.descricao, v.genero, v.tags, projetista=projetista,
-                texto=v.texto_referencia or TEXTO_REFERENCIA_PADRAO, guardar_no_catalogo=False,
+                texto=_texto_ref(v), guardar_no_catalogo=False,
                 log=lambda *_: None))
     finally:
         if proprio:
@@ -262,6 +282,18 @@ def clonar_gravacao(nome: str, arquivo: str | Path, texto: str | None = None, de
     return salvar(voz, audio, sr)
 
 
+_TEXTO_REFERENCIA_V1 = (
+    "Olha só, você não vai acreditar no que eu descobri hoje. Parece mentira, mas é a pura "
+    "verdade, e o melhor: isso cai em todas as provas. Presta atenção que eu vou te explicar rapidinho."
+)
+
+
+def _texto_ref(v: Voz) -> str:
+    """O texto da referência; o texto padrão antigo (que puxava o sotaque de Portugal) vira o novo."""
+    t = (v.texto_referencia or "").strip()
+    return TEXTO_REFERENCIA_PADRAO if not t or t == _TEXTO_REFERENCIA_V1 else t
+
+
 def _hash(*partes: str) -> str:
     import hashlib
     return hashlib.sha1("|".join(partes).encode("utf-8")).hexdigest()[:10]
@@ -277,7 +309,7 @@ def referencia_com_emocao(voz: Voz, emocao: str, cfg=None, projetista=None, log=
         log(f"  a voz '{voz.nome}' é gravada: a emoção vai vir só do texto do roteiro")
         return voz.arquivo, voz.texto_referencia
     texto = voz.texto_referencia or TEXTO_REFERENCIA_PADRAO
-    arq = voz.pasta / "estilos" / f"{_hash(voz.instrucao, emocao, texto)}.wav"
+    arq = voz.pasta / "estilos" / f"{_hash(voz.instrucao, emocao, texto, str(VERSAO_VOZES))}.wav"
     if not arq.exists():
         log(f"  criando a versão '{emocao[:60]}' da voz {voz.nome} (só na primeira vez)...")
         proprio = projetista is None

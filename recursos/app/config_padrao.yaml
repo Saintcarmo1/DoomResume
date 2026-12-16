@@ -14,6 +14,7 @@ roteiro:
   modo: serie            # serie = vários vídeos cobrindo o assunto todo; unico = um vídeo longo
   episodios: auto        # número de vídeos na série, ou "auto" para o modelo decidir
   max_episodios: 12
+  caracteres_por_video: 5000  # no "auto": 1 vídeo a cada 5 mil caracteres do material (texto pequeno = 1 vídeo)
   segundos_por_video: 60 # duração alvo de cada vídeo da série
   segundos_video_unico: 150
   estilo: brainrot       # nome de um arquivo em recursos/app/prompts/estilos/ (brainrot, professor_maluco, fofoca)

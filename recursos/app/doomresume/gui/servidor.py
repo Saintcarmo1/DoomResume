@@ -465,6 +465,7 @@ def info_voz(v) -> dict:
     return {
         "nome": d.get("nome", ""), "descricao": d.get("descricao", ""), "genero": d.get("genero", ""),
         "tags": list(d.get("tags", []) or []), "origem": d.get("origem", ""), "pronta": bool(pronta),
+        "atualizar": bool(getattr(v, "desatualizada", False)),  # criada com o sotaque antigo
         "audio": f"/api/vozes/{d.get('nome', '')}/referencia" if pronta else None,
     }
 
@@ -1063,7 +1064,7 @@ def criar_app() -> FastAPI:
         _exigir_motor(V)
         with trava_amostra:
             v = V.criar_por_descricao(v.nome, v.instrucao or v.descricao, v.descricao, v.genero, v.tags,
-                                      cfg=carregar(), texto=v.texto_referencia or V.TEXTO_REFERENCIA_PADRAO,
+                                      cfg=carregar(), texto=V._texto_ref(v),
                                       guardar_no_catalogo=False)
         return info_voz(v)
 

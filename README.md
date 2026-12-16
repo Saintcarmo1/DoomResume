@@ -139,6 +139,8 @@ O DoomResume procura versão nova ao abrir e a cada 30 minutos. Para procurar na
 | O `DoomResume.exe` avisa que fechou com erro | O motivo está no fim de `recursos\interface.log`. Para ver ao vivo, rode `python recursos\app\interface.py`. |
 | O `.exe` não acha o Python | Escreva o caminho do `pythonw.exe` na primeira linha de `recursos\python.txt` (veja com `where pythonw`). |
 | A voz saiu robótica | O motor de vozes ainda não está pronto e ele usou a voz reserva (Kokoro). Termine os passos da página Vozes. |
+| A voz saiu com sotaque de Portugal | Vozes criadas antes da 0.7.1 aparecem com a etiqueta **SOTAQUE ANTIGO** na página Vozes. Clique em **Criar ou atualizar** no topo da página (ou em **Refazer** só na voz que você usa). Se ainda puxar para Portugal, clone uma gravação sua de 20 s falando com o seu sotaque. |
+| Saíram vídeos demais para um material pequeno | No automático é no máximo 1 vídeo a cada 5 mil caracteres (`roteiro.caracteres_por_video` no `config.yaml`). Para um número fixo, escolha a quantidade nas Opções avançadas. |
 | A instalação do motor de vozes falhou | O motivo está em `recursos\instalacao.log`. |
 | Legendas sem a fonte Anton | O FFmpeg precisa ter libass. A versão do `winget install Gyan.FFmpeg` tem. |
 | PDF escaneado (só imagem) | Passe ele por um OCR antes, por exemplo o `ocrmypdf`. |
@@ -223,6 +225,7 @@ python recursos\app\tests\teste_instalacao.py      # instalador do motor de voze
 python recursos\app\tests\teste_organizacao.py     # pastas, config e atualização
 python recursos\app\tests\teste_revisao.py         # correções da revisão 0.3.1
 python recursos\app\tests\teste_etapa2.py          # favoritos, Roteiros, Verificar o PC, Biblioteca, fila, refazer fala, postar
+python recursos\app\tests\teste_sotaque_episodios.py # sotaque brasileiro e número de vídeos no automático
 ```
 
 ### Publicar uma versão

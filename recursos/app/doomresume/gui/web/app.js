@@ -243,11 +243,12 @@ function desenharEstimativa() {
   const el = $("#estimativa");
   if (!info || !info.caracteres || !S.sistema) { el.hidden = true; return; }
   const c = info.caracteres, op = S.op;
-  const n = op.modo === "unico" ? 1 : parseInt(op.episodios, 10) > 0 ? parseInt(op.episodios, 10) : Math.max(2, Math.min(12, Math.round(c / 9000)));
+  const n = op.modo === "unico" ? 1 : parseInt(op.episodios, 10) > 0 ? parseInt(op.episodios, 10) : Math.max(1, Math.min(12, Math.round(c / 5000) || 1)); // igual ao roteirista (caracteres_por_video)
+  const ate = op.modo !== "unico" && !(parseInt(op.episodios, 10) > 0) && n > 1 ? "até " : "";
   const minRoteiro = Math.max(2, Math.round(c / 4000 + n * 1.5));
   const dur = op.modo === "unico" ? "~2,5 min" : "~1 min";
   el.hidden = false;
-  el.innerHTML = `Estimativa: <b>${n} vídeo${n > 1 ? "s" : ""} de ${dur}</b>, cerca de ${minRoteiro} min para escrever os roteiros e ${n * 2} min para narrar e montar.`
+  el.innerHTML = `Estimativa: <b>${ate}${n} vídeo${n > 1 ? "s" : ""} de ${dur}</b>, cerca de ${minRoteiro} min para escrever os roteiros e ${n * 2} min para narrar e montar.`
     + (S.sistema.gameplay ? "" : `<br><span class="dica alerta">Coloque pelo menos um vídeo em recursos/gameplay antes de gerar os vídeos.</span>`);
 }
 
@@ -1507,14 +1508,16 @@ async function carregarVozes() {
   $("#vozes-indisponivel").hidden = d.disponivel;
   $("#grade-vozes").hidden = $("#lateral-vozes").hidden = !d.disponivel;
   if (!d.disponivel) return;
-  const faltam = d.vozes.filter((v) => !v.pronta).length;
+  // "atualizar": criada numa versão antiga (sotaque de Portugal). Continua funcionando até ser recriada.
+  const velhas = d.vozes.filter((v) => v.pronta && v.atualizar).length;
+  const faltam = d.vozes.filter((v) => !v.pronta).length + velhas;
   const m = d.motor && !d.motor.erro ? d.motor : null;
   const instalado = !m || m.instalado;
-  desenharMotor(m, d.vozes.length, faltam);
+  desenharMotor(m, d.vozes.length, faltam, velhas);
   $("#vozes-todas").hidden = !faltam || !$("#motor-vozes").hidden;
-  $("#vozes-todas").textContent = `Criar as ${faltam} vozes que faltam`;
+  $("#vozes-todas").textContent = velhas ? `Criar ou atualizar ${faltam} vozes` : `Criar as ${faltam} vozes que faltam`;
   $("#grade-vozes").innerHTML = d.vozes.map((v) => `<div class="voz${v.nome === S.op.voz ? " on" : ""}${v.pronta ? "" : " falta"}">
-    <div class="cab"><strong>${esc(v.nome.replace(/_/g, " "))}</strong>${v.nome === S.op.voz ? `<span class="tag">EM USO</span>` : ""}</div>
+    <div class="cab"><strong>${esc(v.nome.replace(/_/g, " "))}</strong>${v.nome === S.op.voz ? `<span class="tag">EM USO</span>` : ""}${v.pronta && v.atualizar ? `<span class="tag" title="Criada antes da correção do sotaque. Clique em Refazer ou em Atualizar as vozes.">SOTAQUE ANTIGO</span>` : ""}</div>
     <div class="desc">${esc(v.descricao)}</div>
     <div class="tags">${[v.genero, v.origem === "gravacao" ? "clonada" : "", ...v.tags].filter(Boolean).map((x) => `<span class="tag">${esc(x)}</span>`).join("")}</div>
     <div class="botoes">${v.pronta
@@ -1537,14 +1540,15 @@ async function carregarVozes() {
   $("#clone-arquivo").parentElement.classList.toggle("desligado", !instalado);
 }
 
-function desenharMotor(m, total, faltam) {
+function desenharMotor(m, total, faltam, velhas = 0) {
   const card = $("#motor-vozes");
   if (!m) { card.hidden = true; return; }
   const modelosOk = m.modelos.every((x) => x.baixado);
   card.hidden = m.instalado && modelosOk && !faltam && m.gpu && m.motor_config === "qwen";
   const passo = (feito, titulo, dica, botao = "") => `<div class="etapa${feito ? " feita" : ""}"><span class="bola">${feito ? "✓" : ""}</span>
     <span class="nome">${titulo}<small>${dica}</small></span>${botao}</div>`;
-  const criar = !modelosOk && faltam ? `Baixar e criar as ${faltam} vozes` : faltam ? `Criar as ${faltam} vozes` : "Baixar os modelos";
+  const verbo = velhas ? "criar ou atualizar" : "criar";
+  const criar = !modelosOk && faltam ? `Baixar e ${verbo} ${faltam} vozes` : faltam ? `${velhas ? "Criar ou atualizar" : "Criar as"} ${faltam} vozes` : "Baixar os modelos";
   $("#passos-motor").innerHTML = [
     passo(m.instalado, "Instalar o motor de vozes (Qwen3-TTS)",
       m.instalado ? "Instalado." : "O DoomResume fecha, instala numa janela preta (uns minutos) e abre de novo sozinho.",
@@ -1552,7 +1556,8 @@ function desenharMotor(m, total, faltam) {
     passo(modelosOk, "Baixar os modelos de voz (uns 9 GB)",
       modelosOk ? "Baixados em recursos/modelos." : "Baixam junto com o próximo passo, só na primeira vez."),
     passo(!faltam, "Criar as vozes do catálogo",
-      `${total - faltam} de ${total} prontas. Leva alguns minutos na placa de vídeo; o andamento aparece em Gerando.`,
+      (velhas ? `${velhas} voz${velhas > 1 ? "es foram criadas" : " foi criada"} antes da correção do sotaque (saíam com sotaque de Portugal): recrie para ficar com sotaque brasileiro. ` : "")
+      + `${total - faltam} de ${total} prontas. Leva alguns minutos na placa de vídeo; o andamento aparece em Gerando.`,
       m.instalado && (faltam || !modelosOk) ? `<button class="btn pri" id="motor-criar">${criar}</button>` : ""),
   ].join("");
   const alertas = [];
@@ -1573,7 +1578,7 @@ async function instalarMotor() {
 }
 
 async function criarCatalogo() {
-  if (!confirm("Criar as vozes do catálogo que ainda faltam?\n\nNa primeira vez baixa os modelos de voz (uns 9 GB, ficam em recursos/modelos). Depois cada voz leva uns segundos na placa de vídeo.")) return;
+  if (!confirm("Criar as vozes do catálogo que ainda faltam (e recriar as que estão com o sotaque antigo)?\n\nNa primeira vez baixa os modelos de voz (uns 9 GB, ficam em recursos/modelos). Depois cada voz leva uns segundos na placa de vídeo.")) return;
   try {
     S.trabalho = await enviarJSON("/api/vozes/criar-catalogo", "POST", {});
     ir("gerando");

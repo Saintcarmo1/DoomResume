@@ -103,7 +103,7 @@ class Pipeline:
 
         if refazer or not plano_arq.exists():
             self.log("Planejando a série...")
-            salvar_json(plano_arq, escritor.planejar(topicos))
+            salvar_json(plano_arq, escritor.planejar(topicos, len(texto)))
         plano = ler_json(plano_arq)
         self.log(f"Série \"{plano['titulo_serie']}\": {len(plano['episodios'])} vídeo(s)")
         for i, ep in enumerate(plano["episodios"], 1):

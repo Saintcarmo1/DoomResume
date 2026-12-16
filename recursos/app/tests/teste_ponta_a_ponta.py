@@ -107,7 +107,7 @@ def main() -> None:
 
     cfg = carregar(sobrescrever={
         "saida": str(TMP / "saida"),
-        "roteiro": {"url": f"http://127.0.0.1:{srv.server_port}"},
+        "roteiro": {"url": f"http://127.0.0.1:{srv.server_port}", "caracteres_por_video": 200},  # material de teste é curtinho
         "narracao": {"motor": "espeak"},
         "legendas": {"alinhamento": "proporcional"},
         "fundo": {"pasta": str(TMP / "assets" / "gameplay")},
