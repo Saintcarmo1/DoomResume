@@ -43,8 +43,8 @@ Passo a passo detalhado para instalar tudo em `F:\Programas\doomstudy`: veja [IN
    ```
    py -V:3.12 -m venv .venv
    .venv\Scripts\activate
-   pip install torch --index-url https://download.pytorch.org/whl/cu126
-   pip install -r requirements.txt
+   python -m pip install torch --index-url https://download.pytorch.org/whl/cu126
+   python -m pip install -r requirements.txt
    ```
    Na primeira execução o Kokoro (~330 MB) e o Whisper `small` (~480 MB) são baixados automaticamente para a pasta `modelos/` dentro do projeto. Depois disso funciona offline.
 6. **Gameplay**: coloque um ou mais vídeos longos (5 a 30 min) em `assets/gameplay/`. Minecraft parkour, Subway Surfers, GTA, Trackmania, qualquer coisa. Gravações suas evitam problemas de direitos autorais se for postar.
@@ -93,7 +93,7 @@ Para a fase 2, o roteiro ganha um campo `personagem` por fala, cada personagem t
 ## Problemas comuns
 
 - **"Ollama não respondeu"**: abra o app do Ollama (ou rode `ollama serve`).
-- **Kokoro sem som ou erro de fonema**: reinstale os pacotes com `pip install --no-cache-dir --force-reinstall misaki[en]`.
+- **Kokoro sem som ou erro de fonema**: reinstale os pacotes com `python -m pip install --no-cache-dir --force-reinstall misaki[en]`.
 - **Legendas sem a fonte Anton**: o FFmpeg precisa ter libass (a build do `winget install Gyan.FFmpeg` tem).
 - **Whisper na GPU**: troque `legendas.dispositivo` para `cuda` só se tiver o cuDNN 9 instalado. Na CPU ele já é rápido para vídeos curtos.
 - **PDF escaneado (só imagem)**: passe ele por um OCR antes, por exemplo `ocrmypdf`.
