@@ -67,14 +67,14 @@ def carregar_16k(arquivo: Path):
 
 
 class AlinhadorWhisper:
-    def __init__(self, modelo: str = "small", dispositivo: str = "cuda"):
+    def __init__(self, modelo: str = "small", dispositivo: str = "cuda", nucleos: int = 0):
         from faster_whisper import WhisperModel
 
         tipo = "float16" if dispositivo == "cuda" else "int8"
         try:
-            self.modelo = WhisperModel(modelo, device=dispositivo, compute_type=tipo)
+            self.modelo = WhisperModel(modelo, device=dispositivo, compute_type=tipo, cpu_threads=nucleos)
         except Exception:  # sem CUDA/cuDNN: cai para CPU
-            self.modelo = WhisperModel(modelo, device="cpu", compute_type="int8")
+            self.modelo = WhisperModel(modelo, device="cpu", compute_type="int8", cpu_threads=nucleos)
 
     def alinhar(self, audio: Path, roteiro: Roteiro) -> list[Palavra]:
         # Passamos o áudio já carregado (16 kHz mono) em vez do caminho do arquivo: assim o
@@ -151,7 +151,8 @@ def criar_alinhador(cfg: Secao):
     leg = cfg.legendas
     if leg.alinhamento == "whisper":
         try:
-            al = AlinhadorWhisper(leg.whisper_modelo, leg.dispositivo)
+            from .desempenho import nucleos
+            al = AlinhadorWhisper(leg.whisper_modelo, leg.dispositivo, nucleos(cfg))
             return al.alinhar
         except ImportError:
             print("  faster-whisper não instalado, usando alinhamento proporcional")

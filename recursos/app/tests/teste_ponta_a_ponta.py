@@ -58,13 +58,16 @@ class OllamaFalso(BaseHTTPRequestHandler):
         self.wfile.write(corpo)
 
     def do_GET(self):
-        self._json({"models": [{"name": "qwen3:14b"}]})
+        self._json({"models": [{"name": "qwen3:14b"}, {"name": "gemma4:12b"}]})
 
     def do_POST(self):
         corpo = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         OllamaFalso.recebidos.append(corpo)
         if self.path == "/api/generate":
             return self._json({})
+        if "format" not in corpo:  # leitura de foto (modelo de visão): devolve o texto "lido"
+            return self._json({"message": {"content": "Anotações do caderno: a fotossíntese acontece nos "
+                               "cloroplastos, usa luz, água e gás carbônico e libera oxigênio. " * 3}})
         chave = next(iter(corpo["format"]["properties"]))
         chave = "episodios" if chave == "titulo_serie" else ("falas" if chave == "titulo" else chave)
         self._json({"message": {"content": json.dumps(RESPOSTAS[chave], ensure_ascii=False)}})

@@ -137,11 +137,15 @@ def montar(roteiro: Roteiro, fundo: Fundo, narracao: Path, legendas: Path, durac
     # Monta num arquivo .parcial e só dá o nome certo no fim: se o app fechar no meio, o vídeo pela
     # metade não conta como pronto (na próxima vez ele é montado de novo).
     parcial = destino.with_name(destino.name + ".parcial")
-    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-stats"]
+    from .desempenho import nucleos
+    n = nucleos(cfg)  # deixa núcleos livres para você usar o PC enquanto monta
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-stats",
+           *(["-filter_complex_threads", str(n)] if n else [])]
     for e in entradas:
         cmd += [_absoluto(a) for a in e]
     cmd += ["-filter_complex", ";".join(filtros), "-map", "[vfinal]", "-map", "[afinal]",
             "-t", f"{duracao + 0.3:.2f}", "-r", str(cfg.video.fps), *args_encoder(cfg),
+            *(["-threads", str(n)] if n else []),
             "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
             "-f", "mp4", str(parcial.resolve())]
     (pasta_ep / "ffmpeg_comando.txt").write_text(" ".join(f'"{c}"' if " " in c else c for c in cmd),

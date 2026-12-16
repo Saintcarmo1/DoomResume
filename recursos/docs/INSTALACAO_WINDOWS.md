@@ -44,7 +44,7 @@ A voz reserva (Kokoro) já traz a própria cópia do espeak-ng junto com os paco
    ```
 4. Baixe o modelo (uns 9 GB, vai para `F:\Programas\Ollama\models`):
    ```
-   ollama pull qwen3:14b
+   ollama pull gemma4:12b
    ```
 
 ## 5. Código do DoomResume
@@ -69,7 +69,7 @@ python --version
 ffmpeg -version
 ollama list
 ```
-Deve aparecer Python 3.12, a versão do FFmpeg e o `qwen3:14b` na lista.
+Deve aparecer Python 3.12, a versão do FFmpeg e o `gemma4:12b` na lista.
 
 ## 8. Coloque o gameplay
 Copie os vídeos `.mp4` de gameplay para `F:\Programas\doomstudy\recursos\gameplay\`.

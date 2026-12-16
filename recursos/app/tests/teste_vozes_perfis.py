@@ -31,7 +31,7 @@ class ProjetistaFalso:
     def __init__(self):
         self.instrucoes = []
 
-    def projetar(self, texto, instrucao):
+    def projetar(self, texto, instrucao, idioma=None):
         self.instrucoes.append(instrucao)
         with tempfile.TemporaryDirectory() as tmp:
             arq = Path(tmp) / "x.wav"

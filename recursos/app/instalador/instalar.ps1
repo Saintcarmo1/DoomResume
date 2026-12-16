@@ -6,7 +6,7 @@
 # Verificar o PC, ou você: clique com o botão direito neste arquivo > Executar com o PowerShell.
 param(
     [switch]$SemAbrir,      # não abre o DoomResume no fim
-    [switch]$SemModelo      # não baixa o modelo de texto (qwen3:14b, uns 9 GB)
+    [switch]$SemModelo      # não baixa o modelo de texto (gemma4:12b, uns 8 GB)
 )
 $ErrorActionPreference = "Continue"
 $Host.UI.RawUI.WindowTitle = "DoomResume - instalador"
@@ -120,11 +120,11 @@ if ($SemModelo) { Log "  Pulado." } else {
     if (-not $ollama) { $ollama = Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama.exe" }
     if (Test-Path $ollama) {
         $modelo = & $Python -c "import sys; sys.path.insert(0, r'$App'); from doomresume.config import carregar; print(carregar().roteiro.modelo)" 2>$null
-        if (-not $modelo) { $modelo = "qwen3:14b" }
+        if (-not $modelo) { $modelo = "gemma4:12b" }
         $lista = & $ollama list 2>$null
         if (-not $lista) { Start-Process $ollama -ArgumentList "serve" -WindowStyle Hidden; Start-Sleep 5; $lista = & $ollama list 2>$null }
         if ($lista -match [regex]::Escape($modelo)) { Log "  $modelo já baixado." } else {
-            Log "  Baixando $modelo (uns 9 GB, só na primeira vez)..."
+            Log "  Baixando $modelo (uns 8 GB, só na primeira vez)..."
             & $ollama pull $modelo
         }
     } else { Log "  Ollama não encontrado: abra o Ollama uma vez e rode este instalador de novo." "Red" }

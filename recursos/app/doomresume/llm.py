@@ -54,6 +54,9 @@ class Ollama:
         for tentativa in range(tentativas):
             try:
                 r = requests.post(f"{self.url}/api/chat", json=corpo, timeout=900)
+                if r.status_code == 400 and "think" in r.text.lower() and "think" in corpo:
+                    corpo.pop("think")  # modelo sem modo "pensar" (ex.: Gemma): pede de novo sem a opção
+                    r = requests.post(f"{self.url}/api/chat", json=corpo, timeout=900)
                 r.raise_for_status()
                 return json.loads(r.json()["message"]["content"])
             except (requests.RequestException, json.JSONDecodeError, KeyError) as e:
