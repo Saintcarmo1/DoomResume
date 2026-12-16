@@ -26,9 +26,8 @@ Abra o **PowerShell** (menu Iniciar > digite PowerShell) e rode:
 winget install Gyan.FFmpeg --location "F:\Programas\ffmpeg"
 ```
 
-## 3. espeak-ng (pronúncia em português da voz)
-Baixe o arquivo `.msi` mais recente em https://github.com/espeak-ng/espeak-ng/releases e, quando o instalador perguntar a pasta, escolha:
-`F:\Programas\eSpeak NG`
+## 3. espeak-ng: não precisa
+A voz (Kokoro) já traz a própria cópia do espeak-ng junto com os pacotes do Python, dentro do `.venv`. Não instale nada aqui.
 
 ## 4. Ollama (o modelo que escreve os roteiros)
 1. No PowerShell, diga para o Ollama guardar os modelos no F:

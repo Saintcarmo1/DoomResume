@@ -5,7 +5,7 @@ requests>=2.31
 numpy>=1.26
 soundfile>=0.12
 
-# Narração (Kokoro, voz PT-BR). Precisa do espeak-ng instalado no sistema.
+# Narração (Kokoro, voz PT-BR). Já traz o espeak-ng embutido (pacote espeakng-loader).
 kokoro>=0.9.4
 
 # Legendas sincronizadas palavra por palavra (usa a GPU via CTranslate2)

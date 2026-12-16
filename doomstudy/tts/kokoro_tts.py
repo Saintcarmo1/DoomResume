@@ -15,7 +15,7 @@ class KokoroTTS(MotorTTS):
         import torch
         if dispositivo == "cuda" and not torch.cuda.is_available():
             dispositivo = "cpu"
-        # lang_code 'p' = português do Brasil (usa espeak-ng para a fonética)
+        # lang_code 'p' = português do Brasil (fonética pelo espeak-ng embutido no misaki)
         self.pipeline = KPipeline(lang_code="p", repo_id="hexgrad/Kokoro-82M", device=dispositivo)
         self.voz = voz
         self.velocidade = velocidade

@@ -34,7 +34,7 @@ Passo a passo detalhado para instalar tudo em `F:\Programas\doomstudy`: veja [IN
 
 1. **Python 3.12** em [python.org](https://www.python.org/downloads/) (marque "Add to PATH"). O Kokoro ainda não suporta 3.13.
 2. **FFmpeg**: no PowerShell, `winget install Gyan.FFmpeg`. Feche e abra o terminal depois.
-3. **espeak-ng** (o Kokoro usa para pronunciar português): baixe o `.msi` mais recente em [github.com/espeak-ng/espeak-ng/releases](https://github.com/espeak-ng/espeak-ng/releases) e instale.
+3. **espeak-ng**: não precisa instalar, a voz já traz o dela junto com os pacotes do Python.
 4. **Ollama**: instale em [ollama.com](https://ollama.com) e baixe o modelo:
    ```
    ollama pull qwen3:14b
@@ -93,7 +93,7 @@ Para a fase 2, o roteiro ganha um campo `personagem` por fala, cada personagem t
 ## Problemas comuns
 
 - **"Ollama não respondeu"**: abra o app do Ollama (ou rode `ollama serve`).
-- **Kokoro sem som ou erro de fonema**: o espeak-ng não está instalado ou não está no PATH.
+- **Kokoro sem som ou erro de fonema**: reinstale os pacotes com `pip install --no-cache-dir --force-reinstall misaki[en]`.
 - **Legendas sem a fonte Anton**: o FFmpeg precisa ter libass (a build do `winget install Gyan.FFmpeg` tem).
 - **Whisper na GPU**: troque `legendas.dispositivo` para `cuda` só se tiver o cuDNN 9 instalado. Na CPU ele já é rápido para vídeos curtos.
 - **PDF escaneado (só imagem)**: passe ele por um OCR antes, por exemplo `ocrmypdf`.
