@@ -9,6 +9,9 @@ import unicodedata
 from dataclasses import asdict
 from pathlib import Path
 
+import numpy as np
+import soundfile as sf
+
 from . import personalidades
 from .alinhamento import criar_alinhador
 from .config import Secao, caminho
@@ -17,7 +20,7 @@ from .leitura import extrair_texto
 from .modelos import Palavra, Roteiro
 from .montagem import montar
 from .roteirista import Roteirista, ler_json, salvar_json
-from .tts import criar_motor, narrar_roteiro, precisa_renarrar
+from .tts import _aparar, acelerar, criar_motor, narrar_roteiro, precisa_renarrar, usar_assinatura
 from .visuals import criar_provedor
 
 
@@ -149,6 +152,54 @@ class Pipeline:
             motor.liberar()
         return duracoes
 
+    def refazer_falas(self, n: int, indices: list[int]) -> None:
+        """Narra de novo só algumas falas do vídeo n (quando uma saiu estranha), com a mesma voz da
+        narração guardada, e encaixa no lugar. Depois o rodar() refaz só as legendas e o vídeo dele."""
+        ep = self.pasta / f"ep{n:02d}"
+        tempos, wav = ep / "roteiro_tempos.json", ep / "narracao.wav"
+        if not (tempos.exists() and wav.exists()):
+            raise RuntimeError(f"O vídeo {n} ainda não foi narrado: gere o vídeo inteiro primeiro.")
+        dados = ler_json(tempos)
+        usar_assinatura(self.cfg, dados.get("voz"))  # a mesma voz, senão o rodar() narraria tudo de novo
+        roteiro = Roteiro.de_dict(dados["roteiro"])
+        indices = sorted({int(i) for i in indices if 0 <= int(i) < len(roteiro.falas)})
+        if not indices:
+            raise RuntimeError("Escolha pelo menos uma fala para refazer.")
+        audio, taxa = sf.read(wav, dtype="float32")
+        if audio.ndim > 1:
+            audio = audio.mean(axis=1)
+        self.log(f"Carregando voz ({self.cfg.narracao.motor})...")
+        motor = criar_motor(self.cfg, self.log)
+        try:
+            if dados.get("voz") and getattr(motor, "assinatura", None) not in (None, dados["voz"]):
+                raise RuntimeError("A voz com que esse vídeo foi narrado não está disponível agora. "
+                                   "Use Trocar voz para narrar o vídeo inteiro com outra voz.")
+            if motor.taxa != taxa:
+                raise RuntimeError("A narração guardada tem outro formato de áudio. Use Trocar voz para narrar de novo.")
+            v = float(getattr(motor, "velocidade_externa", 1.0) or 1.0)
+            for i in reversed(indices):  # de trás para frente: as posições das anteriores não mudam
+                f = roteiro.falas[i]
+                self.log(f"Refazendo a fala {i + 1} do vídeo {n}: {f.texto[:60]}")
+                novo = _aparar(motor.falar(f.texto), taxa)
+                if abs(v - 1.0) > 0.01:
+                    novo = acelerar(novo, taxa, v)
+                a, b = int(round(f.inicio * taxa)), min(int(round(f.fim * taxa)), len(audio))
+                pico = float(np.max(np.abs(audio[a:b]))) if b > a else 0.95
+                novo = novo / (float(np.max(np.abs(novo))) or 1.0) * (pico or 0.95)  # mesmo volume de antes
+                audio = np.concatenate([audio[:a], novo.astype(np.float32), audio[b:]])
+                delta = (len(novo) - (b - a)) / taxa
+                f.fim = f.inicio + len(novo) / taxa
+                for g in roteiro.falas[i + 1:]:
+                    g.inicio += delta
+                    g.fim += delta
+        finally:
+            motor.liberar()
+        sf.write(wav, audio, taxa)
+        dados.update(duracao=len(audio) / taxa, roteiro=roteiro.para_dict())
+        salvar_json(tempos, dados)
+        (ep / "palavras.json").unlink(missing_ok=True)
+        apagar_video(self.pasta, n)
+
     def legendar(self, roteiros: list[Roteiro], duracoes: dict[int, float]) -> None:
         alinhar = None
         for r in roteiros:
@@ -193,7 +244,14 @@ class Pipeline:
         self.legendar(roteiros, duracoes)
         saidas = self.renderizar(roteiros, duracoes)
         self.log(f"Pronto! {len(saidas)} vídeo(s) em {self.pasta / 'videos'}")
-        (self.pasta / "resumo.json").write_text(json.dumps(
-            [{"numero": r.numero, "titulo": r.titulo, "duracao": round(duracoes[r.numero], 1)} for r in roteiros],
-            ensure_ascii=False, indent=2), encoding="utf-8")
+        # refazendo só alguns vídeos: os outros continuam no resumo
+        arq_resumo = self.pasta / "resumo.json"
+        try:
+            resumo = {e["numero"]: e for e in json.loads(arq_resumo.read_text(encoding="utf-8"))} if self.so else {}
+        except (OSError, ValueError, KeyError, TypeError):
+            resumo = {}
+        resumo.update({r.numero: {"numero": r.numero, "titulo": r.titulo, "duracao": round(duracoes[r.numero], 1)}
+                       for r in roteiros})
+        arq_resumo.write_text(json.dumps([resumo[k] for k in sorted(resumo)], ensure_ascii=False, indent=2),
+                              encoding="utf-8")
         return saidas

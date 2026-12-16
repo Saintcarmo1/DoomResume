@@ -162,6 +162,156 @@ def teste_biblioteca(cli: TestClient) -> None:
     print("OK biblioteca")
 
 
+def teste_fila() -> None:
+    import threading
+    import time
+
+    from doomresume.gui.servidor import Cancelado, Trabalho
+    t, ordem, fim = Trabalho(), [], []
+    t.ao_terminar = lambda feito, restam=0: fim.append((feito["projeto"], feito["estado"], restam))
+    soltar = threading.Event()
+
+    def tarefa(nome, falhar=False):
+        def alvo():
+            ordem.append(nome)
+            soltar.wait(5)
+            if falhar:
+                raise RuntimeError("quebrou")
+        return alvo
+
+    def esperar(cond):
+        for _ in range(200):
+            if cond():
+                return
+            time.sleep(0.02)
+        raise AssertionError("demorou demais")
+
+    assert t.iniciar("a", "videos", tarefa("a")) is None
+    esperar(lambda: ordem == ["a"])
+    try:
+        t.iniciar("b", "videos", tarefa("b"))
+        raise AssertionError("sem fila deveria recusar")
+    except Exception as e:  # HTTPException 409
+        assert getattr(e, "status_code", 0) == 409
+    assert t.iniciar("b", "videos", tarefa("b", falhar=True), fila=True) == 1
+    assert t.iniciar("c", "roteiro", tarefa("c"), fila=True) == 2
+    assert t.iniciar("d", "videos", tarefa("d"), fila=True) == 3
+    try:
+        t.iniciar("d", "videos", tarefa("d"), fila=True)
+        raise AssertionError("o mesmo material não entra duas vezes")
+    except Exception as e:
+        assert getattr(e, "status_code", 0) == 409
+    r = t.resumo()
+    assert [f["projeto"] for f in r["fila"]] == ["b", "c", "d"] and r["estado"] == "rodando"
+    assert t.tirar_da_fila(r["fila"][2]["id"]) == 1 and len(t.fila) == 2
+    soltar.set()  # a, depois b (erro) e c rodam sozinhos, um depois do outro
+    esperar(lambda: len(t.historico) == 3 and not t.ocupado())
+    assert ordem == ["a", "b", "c"], ordem
+    assert [(h["projeto"], h["estado"]) for h in t.historico] == [("c", "pronto"), ("b", "erro"), ("a", "pronto")]
+    assert len({h["id"] for h in t.historico}) == 3
+    assert fim == [("a", "pronto", 2), ("b", "erro", 1), ("c", "pronto", 0)], fim
+
+    # parar tudo: esvazia a fila e cancela o atual
+    soltar.clear()
+
+    def cancelavel():
+        while not soltar.is_set():
+            if t.cancelar:
+                raise Cancelado()
+            time.sleep(0.01)
+    t.iniciar("e", "videos", cancelavel)
+    t.iniciar("f", "videos", tarefa("f"), fila=True)
+    t.tirar_da_fila()
+    t.cancelar = True
+    esperar(lambda: not t.ocupado())
+    assert t.historico[0]["estado"] == "cancelado" and "f" not in ordem and not t.fila
+    print("OK fila de trabalhos")
+
+
+def teste_refazer_falas() -> None:
+    import numpy as np
+    import soundfile as sf
+
+    from doomresume.gui.servidor import carregar
+    from doomresume.modelos import Roteiro
+    from doomresume.pipeline import Pipeline
+    from doomresume.roteirista import ler_json, salvar_json
+    from doomresume.tts import assinatura_cfg, criar_motor, narrar_roteiro
+
+    cfg = carregar()
+    pipe = Pipeline(cfg, TMP / "material.txt")
+    ep = pipe.pasta / "ep01"
+    rot = Roteiro.de_dict({"numero": 1, "total": 1, "titulo": "Teste", "falas": [
+        {"texto": "Primeira fala do vídeo."}, {"texto": "Essa aqui saiu estranha."}, {"texto": "E a última fala."}]})
+    motor = criar_motor(cfg)
+    dur = narrar_roteiro(motor, rot, ep / "narracao.wav", 0.1)
+    salvar_json(ep / "roteiro_tempos.json", {"duracao": dur, "voz": motor.assinatura, "roteiro": rot.para_dict()})
+    (pipe.pasta / "videos").mkdir(parents=True, exist_ok=True)
+    (pipe.pasta / "videos" / "01 - Teste.mp4").write_bytes(b"x")
+    (ep / "palavras.json").write_text("[]")
+    antes = ler_json(ep / "roteiro_tempos.json")["roteiro"]["falas"]
+    audio_antes, taxa = sf.read(ep / "narracao.wav", dtype="float32")
+
+    # muda a voz padrão depois: refazer usa a voz com que o vídeo foi narrado
+    cfg["narracao"]["velocidade"] = 1.5
+    pipe.cfg = cfg
+    rot.falas[1].texto = "Essa aqui saiu estranha mas agora ficou bem mais comprida que antes."
+    d = ler_json(ep / "roteiro_tempos.json")
+    d["roteiro"]["falas"][1]["texto"] = rot.falas[1].texto
+    salvar_json(ep / "roteiro_tempos.json", d)
+    pipe.refazer_falas(1, [1, 99])
+    depois = ler_json(ep / "roteiro_tempos.json")
+    f = depois["roteiro"]["falas"]
+    audio, _ = sf.read(ep / "narracao.wav", dtype="float32")
+    assert depois["voz"] == motor.assinatura and assinatura_cfg(pipe.cfg) == motor.assinatura
+    assert abs(depois["duracao"] - len(audio) / taxa) < 0.01
+    assert f[0] == antes[0], "a primeira fala não devia mudar"
+    a0 = int(round(antes[0]["fim"] * taxa))
+    assert np.allclose(audio[:a0], audio_antes[:a0]), "o áudio antes da fala refeita mudou"
+    delta = (f[1]["fim"] - f[1]["inicio"]) - (antes[1]["fim"] - antes[1]["inicio"])
+    assert delta > 0.5, delta
+    assert abs(f[2]["inicio"] - (antes[2]["inicio"] + delta)) < 0.01
+    assert not (ep / "palavras.json").exists() and not list((pipe.pasta / "videos").glob("01 - *"))
+    try:
+        pipe.refazer_falas(1, [])
+        raise AssertionError("sem falas devia recusar")
+    except RuntimeError:
+        pass
+    print("OK refazer só uma fala")
+
+
+def teste_postar(cli: TestClient) -> None:
+    import json
+
+    from doomresume import postagem
+    saida = TMP / "saida" / "postar_teste"
+    (saida / "roteiros").mkdir(parents=True)
+    (saida / "videos").mkdir()
+    (saida / "plano.json").write_text(json.dumps({"titulo_serie": "Fotossíntese sem sofrimento", "episodios": [
+        {"titulo": "A planta é uma usina"}, {"titulo": "Fase clara"}]}), encoding="utf-8")
+    for n, t in ((1, "A planta é uma usina"), (2, "Fase clara")):
+        (saida / "roteiros" / f"ep{n:02d}.json").write_text(json.dumps({"numero": n, "total": 2, "titulo": t,
+            "falas": [{"texto": f"Gancho da parte {n}."}]}), encoding="utf-8")
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x568:d=4",
+                    "-pix_fmt", "yuv420p", str(saida / "videos" / "01 - A planta e uma usina.mp4")], check=True)
+    d = cli.get("/api/projetos/postar_teste/post/1").json()
+    assert not d["editada"] and "(Parte 1/2)" in d["texto"] and "Parte 2: Fase clara" in d["texto"], d["texto"]
+    assert "#fotossintese" in d["texto"] and "#estudos" in d["texto"] and "#sofrimento" not in d["texto"], d["texto"]
+    assert "Fim da série" in postagem.legenda_padrao(saida, 2)
+    assert cli.put("/api/projetos/postar_teste/post/1", json={"texto": "Minha legenda #teste"}).status_code == 200
+    assert cli.get("/api/projetos/postar_teste/post/1").json()["editada"]
+    r = cli.post("/api/projetos/postar_teste/exportar", json={"abrir": False}).json()
+    pasta = Path(r["pasta"])
+    assert r["videos"] == 1 and (pasta / "01 - A planta e uma usina.mp4").exists()
+    assert (pasta / "01 - A planta e uma usina.txt").read_text(encoding="utf-8").strip() == "Minha legenda #teste"
+    assert (pasta / "01 - A planta e uma usina.jpg").exists()
+    # vazio volta para a sugerida
+    cli.put("/api/projetos/postar_teste/post/1", json={"texto": "  "})
+    assert not cli.get("/api/projetos/postar_teste/post/1").json()["editada"]
+    assert cli.post("/api/projetos/postar_teste/exportar", json={"abrir": False, "episodios": [2]}).status_code == 400
+    print("OK postar: legenda e exportação")
+
+
 def main() -> None:
     try:
         cli = TestClient(criar_app())
@@ -169,6 +319,9 @@ def main() -> None:
         teste_imagens(cli)
         teste_verificacao(cli)
         teste_biblioteca(cli)
+        teste_fila()
+        teste_refazer_falas()
+        teste_postar(cli)
     finally:
         shutil.rmtree(TMP, ignore_errors=True)
 

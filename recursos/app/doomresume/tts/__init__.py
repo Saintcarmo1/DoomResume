@@ -37,6 +37,21 @@ def assinatura_cfg(cfg: Secao, motor: str | None = None, voz: str | None = None)
     return "|".join(partes)
 
 
+def usar_assinatura(cfg: Secao, assinatura: str | None) -> None:
+    """Põe no cfg a voz com que uma narração guardada foi feita (o contrário de assinatura_cfg).
+    Serve para refazer só um pedaço com a mesma voz, mesmo que a voz padrão tenha mudado depois."""
+    if not assinatura:
+        return
+    partes = assinatura.split("|")
+    n = cfg["narracao"]
+    try:
+        n["motor"], n["voz"], n["velocidade"] = partes[0], partes[1], float(partes[2])
+        if partes[0] == "qwen" and len(partes) >= 6:
+            n["emocao"], n["qwen_modelo"], n["qwen_temperatura"] = partes[3], partes[4], float(partes[5])
+    except (IndexError, ValueError):
+        pass
+
+
 def qwen_pronto(cfg: Secao) -> bool:
     """O Qwen3-TTS está instalado e a voz escolhida existe? (rápido: não importa o torch)"""
     import importlib.util

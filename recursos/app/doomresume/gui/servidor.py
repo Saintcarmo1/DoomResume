@@ -117,8 +117,10 @@ class Pedido(BaseModel):
     projeto: str
     opcoes: Opcoes = Opcoes()
     so_roteiro: bool = False
-    refazer: str = ""                 # "", tudo, roteiro, narracao, video
+    refazer: str = ""                 # "", tudo, roteiro, narracao, video, falas
     episodios: Optional[list[int]] = None
+    falas: Optional[list[int]] = None  # refazer="falas": quais falas (0, 1, ...) do único episódio pedido
+    fila: bool = False                # se já tiver um trabalho rodando, entra na fila em vez de dar erro
 
 
 class Abrir(BaseModel):
@@ -179,13 +181,21 @@ class PipelineDaTela(Pipeline):
 
 
 class Trabalho:
+    """Um trabalho por vez na placa de vídeo. O que chega enquanto um roda entra na fila e começa
+    sozinho quando o anterior termina (com erro ou não). Quem terminou vai para o histórico."""
+
     def __init__(self) -> None:
         self.trava = threading.Lock()
         self.thread: threading.Thread | None = None
         self.cancelar = False
+        self.n = 0
+        self.fila: list[dict] = []        # {"id", "projeto", "tipo", "alvo"}
+        self.historico: list[dict] = []   # os últimos que terminaram, do mais novo ao mais velho
+        self.ao_terminar = None           # chamado (fora da trava) com a entrada do histórico
         self._zerar("", "")
 
     def _zerar(self, projeto: str, tipo: str) -> None:
+        self.id = self.n  # cada trabalho tem um número: a tela percebe quando um da fila emenda no outro
         self.projeto, self.tipo = projeto, tipo
         self.estado = "parado"  # parado | rodando | pronto | erro | cancelado
         self.etapa_atual = ""
@@ -222,15 +232,44 @@ class Trabalho:
         if m:
             self.detalhe = f"{m.group(1).split()[0].lower()} {m.group(2).rstrip('.:')}"
 
-    def iniciar(self, projeto: str, tipo: str, alvo) -> None:
+    def ocupado(self) -> bool:
+        return bool(self.thread and self.thread.is_alive())
+
+    def iniciar(self, projeto: str, tipo: str, alvo, fila: bool = False, chave: str = "") -> int | None:
+        """Começa agora. Se já tem um rodando: com fila=True entra na fila e devolve a posição
+        (1 = o próximo); sem fila, erro 409."""
         with self.trava:
-            if self.thread and self.thread.is_alive():
-                raise HTTPException(409, "Já tem um trabalho rodando. Espere terminar ou pare ele.")
-            self._zerar(projeto, tipo)
-            self.cancelar = False
-            self.estado = "rodando"
-            self.thread = threading.Thread(target=self._rodar, args=(alvo,), daemon=True)
-            self.thread.start()
+            if self.ocupado():
+                if not fila:
+                    raise HTTPException(409, "Já tem um trabalho rodando. Espere terminar ou pare ele.")
+                chave = chave or f"{projeto}|{tipo}"
+                if any(f["chave"] == chave for f in self.fila):
+                    raise HTTPException(409, "Esse pedido já está na fila.")
+                self.n += 1
+                self.fila.append({"id": self.n, "projeto": projeto, "tipo": tipo, "alvo": alvo, "chave": chave})
+                return len(self.fila)
+            self._comecar(projeto, tipo, alvo)
+            return None
+
+    def _comecar(self, projeto: str, tipo: str, alvo, id_: int | None = None) -> None:  # com a trava na mão
+        if id_ is None:
+            self.n += 1
+        self._zerar(projeto, tipo)
+        if id_ is not None:
+            self.id = id_
+            self.linhas.append({"t": time.strftime("%H:%M:%S"), "msg": "Próximo da fila começou."})
+        self.cancelar = False
+        self.estado = "rodando"
+        self.thread = threading.Thread(target=self._rodar, args=(alvo,), daemon=True)
+        self.thread.start()
+
+    def tirar_da_fila(self, id_: int | None = None, projeto: str | None = None) -> int:
+        """Tira um item (pelo id), os de um projeto, ou tudo (sem argumentos). Devolve quantos saíram."""
+        with self.trava:
+            antes = len(self.fila)
+            self.fila = [f for f in self.fila if not (
+                (id_ is None and projeto is None) or f["id"] == id_ or (projeto is not None and f["projeto"] == projeto))]
+            return antes - len(self.fila)
 
     def _rodar(self, alvo) -> None:
         try:
@@ -247,6 +286,18 @@ class Trabalho:
             self.linhas.append({"t": time.strftime("%H:%M:%S"), "msg": f"ERRO: {self.erro}"})
         finally:
             self.fim = time.time()
+            feito = {"id": self.id, "projeto": self.projeto, "tipo": self.tipo, "estado": self.estado,
+                     "erro": self.erro, "segundos": round(self.fim - self.inicio), "hora": time.strftime("%H:%M")}
+            with self.trava:
+                self.historico = [feito, *self.historico][:15]
+                proximo = self.fila.pop(0) if self.fila else None
+                if proximo:
+                    self._comecar(proximo["projeto"], proximo["tipo"], proximo["alvo"], proximo["id"])
+            if self.ao_terminar:
+                try:
+                    self.ao_terminar(feito, restam=len(self.fila) + (1 if proximo else 0))
+                except Exception:  # noqa: BLE001 - o aviso nunca derruba a fila
+                    pass
 
     def resumo(self) -> dict:
         return {
@@ -255,6 +306,8 @@ class Trabalho:
             "etapas": [{"id": k, "nome": n} for k, n in ETAPAS],
             "linhas": self.linhas[-200:], "erro": self.erro,
             "segundos": round((self.fim or time.time()) - self.inicio),
+            "id": self.id, "fila": [{k: f[k] for k in ("id", "projeto", "tipo")} for f in self.fila],
+            "historico": self.historico,
         }
 
 
@@ -300,6 +353,19 @@ def info_projeto(p: Path) -> dict:
         "videos": len(videos),
         "alterado": max((f.stat().st_mtime for f in p.rglob("*") if f.is_file()), default=p.stat().st_mtime),
     }
+
+
+def abrir_no_explorer(alvo: Path) -> None:
+    alvo.mkdir(parents=True, exist_ok=True)
+    try:
+        if sys.platform == "win32":
+            os.startfile(str(alvo))  # noqa: S606 - abre o Explorer
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(alvo)])
+        else:
+            subprocess.Popen(["xdg-open", str(alvo)])
+    except OSError:
+        pass  # sem gerenciador de arquivos: a pasta foi criada do mesmo jeito
 
 
 def ep_da_pasta(p: Path, n: int) -> Path:
@@ -436,6 +502,29 @@ def compilado(P, d: dict) -> dict:
 def criar_app() -> FastAPI:
     app = FastAPI(title="DoomResume", docs_url=None, redoc_url=None)
     trabalho = Trabalho()
+
+    def avisar_fim(feito: dict, restam: int = 0) -> None:
+        """Aviso do Windows quando um roteiro ou vídeo fica pronto (ou dá erro), para quem deixou
+        rodando e foi fazer outra coisa. Trabalhos de poucos segundos não avisam."""
+        if feito["tipo"] not in ("roteiro", "videos") or feito["estado"] not in ("pronto", "erro"):
+            return
+        if not (carregar().get("avisos") or {}).get("notificacao", True):
+            return
+        if feito["segundos"] < 30 and not restam:
+            return
+        from .. import avisos
+        try:
+            titulo_proj = info_projeto(pasta_projeto(feito["projeto"]))["titulo"]
+        except HTTPException:
+            titulo_proj = feito["projeto"]
+        if feito["estado"] == "erro":
+            titulo = "Deu erro no DoomResume"
+        else:
+            titulo = "Roteiros prontos para revisar" if feito["tipo"] == "roteiro" else "Vídeos prontos!"
+        texto = titulo_proj + (f" · ainda {restam} na fila" if restam else "")
+        avisos.notificar(titulo, texto)
+
+    trabalho.ao_terminar = avisar_fim
     trava_amostra = threading.Lock()
 
     @app.get("/")
@@ -548,6 +637,8 @@ def criar_app() -> FastAPI:
         if not dados:
             raise HTTPException(400, "Arquivo vazio.")
         pasta = pasta_saida() / slug(Path(nome).stem)
+        if trabalho.ocupado() and trabalho.projeto == pasta.name:
+            raise HTTPException(409, "Esse material está gerando agora. Espere terminar para mandar outra versão dele.")
         pasta.mkdir(parents=True, exist_ok=True)
         antigo = material_do_projeto(pasta)
         if antigo and (antigo.name != nome or antigo.read_bytes() != dados):
@@ -585,6 +676,9 @@ def criar_app() -> FastAPI:
             eps.append({
                 "numero": i, "titulo": (rot or ep).get("titulo", ep.get("titulo", "")),
                 "roteiro": rot, "duracao": tempos.get("duracao") if tempos else None,
+                # o que foi narrado, com o tempo de cada fala no vídeo (para refazer só uma fala)
+                "narradas": [{"texto": f.get("texto", ""), "inicio": f.get("inicio", 0), "fim": f.get("fim", 0)}
+                             for f in ((tempos or {}).get("roteiro") or {}).get("falas", [])],
                 "video": f"/arquivos/{nome}/videos/{videos[0].name}" if videos else None,
                 "capa": f"/api/projetos/{nome}/capa/{i}" if videos else None,
             })
@@ -594,6 +688,8 @@ def criar_app() -> FastAPI:
     @app.put("/api/projetos/{nome}/roteiros/{n}")
     def salvar_roteiro(nome: str, n: int, dados: RoteiroEditado):
         p = pasta_projeto(nome)
+        if trabalho.ocupado() and trabalho.projeto == nome:
+            raise HTTPException(409, "Esse material está gerando agora. Sua edição fica guardada aqui e é salva quando terminar.")
         arq = p / "roteiros" / f"ep{n:02d}.json"
         atual = ler(arq)
         if not atual:
@@ -613,38 +709,55 @@ def criar_app() -> FastAPI:
         mat = material_do_projeto(p)
         if mat is None:
             raise HTTPException(400, "Esse projeto não tem o arquivo do material.")
-        if trava_amostra.locked():
+        if trava_amostra.locked() and not trabalho.ocupado():
             raise HTTPException(409, "Espere a amostra de voz terminar: a placa de vídeo está ocupada.")
         so = set(ped.episodios) if ped.episodios else None
         if not so:  # trocar a voz de um vídeo só não muda a voz padrão
             salvar_preferencias(ped.opcoes)
-        cfg = montar_config(ped.opcoes)
-        refazer = ped.refazer if ped.refazer in ("tudo", "roteiro", "narracao", "video") else ""
-        # Refazer só alguns episódios: apaga o que precisa sair de novo e deixa o pipeline refazer.
-        if so and refazer == "narracao":
-            apagar_narracoes(p, so)
-            refazer = ""
-        elif so and refazer == "video":
-            apagar_videos(p, so)
-            refazer = ""
-        pipe_args = (cfg, mat, refazer, so)
+        cfg = montar_config(ped.opcoes)  # as opções valem como estavam na hora do pedido, mesmo na fila
+        refazer = ped.refazer if ped.refazer in ("tudo", "roteiro", "narracao", "video", "falas") else ""
+        if refazer == "falas" and (not so or len(so) != 1 or not ped.falas):
+            raise HTTPException(400, "Para refazer falas, escolha um vídeo e pelo menos uma fala.")
 
         def alvo():
-            pipe = PipelineDaTela(trabalho, *pipe_args)
+            nonlocal refazer
+            # Refazer só alguns episódios: apaga o que precisa sair de novo (só quando for a vez
+            # deste pedido) e deixa o pipeline refazer.
+            if so and refazer == "narracao":
+                apagar_narracoes(p, so)
+                refazer = ""
+            elif so and refazer == "video":
+                apagar_videos(p, so)
+                refazer = ""
+            pipe = PipelineDaTela(trabalho, cfg, mat, "" if refazer == "falas" else refazer, so)
             pipe.pasta = p  # o projeto já existe com esse nome
+            if refazer == "falas":  # narra de novo só essas falas; o resto do pipeline refaz legendas e vídeo
+                pipe.refazer_falas(next(iter(so)), ped.falas)
             pipe.rodar(ped.so_roteiro)
 
-        trabalho.iniciar(ped.projeto, "roteiro" if ped.so_roteiro else "videos", alvo)
-        return trabalho.resumo()
+        chave = json.dumps([ped.projeto, ped.so_roteiro, refazer, sorted(so or []), sorted(ped.falas or []),
+                            ped.opcoes.model_dump() if hasattr(ped.opcoes, "model_dump") else ped.opcoes.dict()])
+        posicao = trabalho.iniciar(ped.projeto, "roteiro" if ped.so_roteiro else "videos", alvo, fila=ped.fila, chave=chave)
+        return {**trabalho.resumo(), "posicao_na_fila": posicao}
 
     @app.get("/api/trabalho")
     def ver_trabalho():
         return trabalho.resumo()
 
     @app.post("/api/trabalho/parar")
-    def parar():
-        trabalho.cancelar = True
+    def parar(dados: Optional[dict] = None):
+        """Para o trabalho atual; o próximo da fila começa em seguida. Com {"tudo": true}, esvazia a fila antes."""
+        if dados and dados.get("tudo"):
+            trabalho.tirar_da_fila()
+        if trabalho.estado == "rodando":
+            trabalho.cancelar = True
         return {"ok": True}
+
+    @app.delete("/api/fila/{id_}")
+    def tirar_da_fila(id_: int):
+        if not trabalho.tirar_da_fila(id_):
+            raise HTTPException(404, "Esse item já saiu da fila.")
+        return trabalho.resumo()
 
     @app.get("/api/projetos/{nome}/capa/{n}")
     def capa(nome: str, n: int):
@@ -702,14 +815,37 @@ def criar_app() -> FastAPI:
             alvo = pasta_projeto(ab.projeto) / "videos"
             if not alvo.is_dir():
                 alvo = alvo.parent
-        alvo.mkdir(parents=True, exist_ok=True)
-        if sys.platform == "win32":
-            os.startfile(str(alvo))  # noqa: S606 - abre o Explorer
-        elif sys.platform == "darwin":
-            subprocess.Popen(["open", str(alvo)])
-        else:
-            subprocess.Popen(["xdg-open", str(alvo)])
+        abrir_no_explorer(alvo)
         return {"ok": True}
+
+    # ---- postar no TikTok / Reels / Shorts: legenda do post e exportação
+    def _fixas() -> str:
+        return str((carregar().get("postar") or {}).get("hashtags") or "")
+
+    @app.get("/api/projetos/{nome}/post/{n}")
+    def ver_post(nome: str, n: int):
+        from .. import postagem
+        texto, editada = postagem.ler_legenda(pasta_projeto(nome), n, _fixas())
+        return {"texto": texto, "editada": editada, "limite": postagem.LIMITE,
+                "padrao": postagem.legenda_padrao(pasta_projeto(nome), n, _fixas())}
+
+    @app.put("/api/projetos/{nome}/post/{n}")
+    def salvar_post(nome: str, n: int, dados: dict):
+        from .. import postagem
+        postagem.salvar_legenda(pasta_projeto(nome), n, str(dados.get("texto") or ""))
+        return {"ok": True}
+
+    @app.post("/api/projetos/{nome}/exportar")
+    def exportar(nome: str, dados: Optional[dict] = None):
+        from .. import postagem
+        dados = dados or {}
+        eps = [int(e) for e in (dados.get("episodios") or [])] or None
+        destino, feitos = postagem.exportar(pasta_projeto(nome), eps, _fixas())
+        if not feitos:
+            raise HTTPException(400, "Nenhum vídeo pronto para exportar ainda.")
+        if dados.get("abrir", True):
+            abrir_no_explorer(destino)
+        return {"pasta": str(destino), "videos": feitos}
 
     @app.post("/api/voz/amostra")
     def amostra(a: Amostra):
@@ -766,6 +902,7 @@ def criar_app() -> FastAPI:
         p = pasta_projeto(nome)
         if trabalho.estado == "rodando" and trabalho.projeto == nome:
             raise HTTPException(409, "Esse projeto está gerando agora.")
+        trabalho.tirar_da_fila(projeto=nome)
         shutil.rmtree(p)
         return {"ok": True}
 
