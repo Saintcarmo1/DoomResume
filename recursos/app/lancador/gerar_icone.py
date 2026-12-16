@@ -1,4 +1,4 @@
-"""Desenha o ícone do DoomResume (o mesmo "D" amarelo da barra lateral) em icone.ico.
+"""Desenha o ícone do DoomResume (o mesmo "D" amarelo da barra lateral) em icone.ico e icone.png.
 
     python gerar_icone.py      (precisa do Pillow; roda uma vez, o .ico já vem pronto no git)
 """
@@ -32,4 +32,5 @@ def desenhar(lado: int = 1024) -> Image.Image:
 if __name__ == "__main__":
     grande = desenhar()
     grande.save(AQUI / "icone.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    grande.resize((128, 128), Image.LANCZOS).save(AQUI / "icone.png")  # usado no README
     print("icone.ico pronto")
