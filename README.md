@@ -44,7 +44,7 @@ O LLM é descarregado da GPU antes da narração, então tudo cabe nos 12 GB da 
    pip install torch --index-url https://download.pytorch.org/whl/cu126
    pip install -r requirements.txt
    ```
-   Na primeira execução o Kokoro (~330 MB) e o Whisper `small` (~480 MB) são baixados automaticamente do Hugging Face. Depois disso funciona offline.
+   Na primeira execução o Kokoro (~330 MB) e o Whisper `small` (~480 MB) são baixados automaticamente para a pasta `modelos/` dentro do projeto. Depois disso funciona offline.
 6. **Gameplay**: coloque um ou mais vídeos longos (5 a 30 min) em `assets/gameplay/`. Minecraft parkour, Subway Surfers, GTA, Trackmania, qualquer coisa. Gravações suas evitam problemas de direitos autorais se for postar.
 7. **Opcional**: músicas em `assets/musica/` e imagens/memes em `assets/imagens/`. O nome do arquivo é a palavra-chave que o roteiro usa (`chocado.png`, `celula.jpg`, `dinheiro.png`). Depois de gerar, cada `ep01/imagens_faltando.txt` lista as imagens que o roteiro pediu e não achou, para você ir montando sua coleção.
 

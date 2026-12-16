@@ -10,11 +10,16 @@ Exemplos:
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
-from doomstudy.config import carregar
-from doomstudy.pipeline import Pipeline
+# Guarda os modelos baixados (voz Kokoro, Whisper) dentro da pasta do projeto,
+# e não em C:\Users\...\.cache. Assim tudo fica no mesmo disco do código.
+os.environ.setdefault("HF_HOME", str(Path(__file__).resolve().parent / "modelos" / "huggingface"))
+
+from doomstudy.config import carregar  # noqa: E402
+from doomstudy.pipeline import Pipeline  # noqa: E402
 
 
 def main() -> int:
