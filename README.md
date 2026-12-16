@@ -6,7 +6,7 @@
 
 <p align="center">
   Transforma material de estudo em vídeos curtos no estilo doomscrolling.<br>
-  <b>Versão 1.2.0</b> · 100% local · Windows + placa NVIDIA de 3 a 24 GB
+  <b>Versão 1.3.0</b> · 100% local · Windows + placa NVIDIA de 3 a 24 GB
 </p>
 
 ---
@@ -82,7 +82,7 @@ Para gerar sem revisar, use **⚡ Gerar rápido** na tela Novo material. Na prim
 | Tela | Para que serve |
 |---|---|
 | **Novo material** | Arrastar o material, escolher um dos **Favoritos** e gerar. Em **Opções avançadas** (fechadas por padrão, com um resumo do que está valendo) ficam o modelo de IA, o formato (série ou vídeo único), a quantidade de vídeos, a voz, a personalidade, a velocidade da fala, o gameplay, a música e as instruções livres para o roteiro. **Idioma e sotaque**: português do Brasil ou de Portugal, espanhol (América Latina ou Espanha), inglês (EUA ou Reino Unido), francês ou italiano; muda o roteiro, as legendas, o quiz e as vozes. **Quem fala**: um narrador ou **diálogo** (professor que explica e aluno confuso que pergunta, cada um com sua voz e cor de legenda). **Uso do PC enquanto gera**: Leve (dá para usar o PC normalmente, mais lento), Equilibrado (padrão) ou Máximo (mais rápido, o PC fica pesado); o DoomResume roda com prioridade menor, deixa núcleos livres e libera a placa de vídeo antes de carregar cada modelo. **Quiz no fim do vídeo**: pergunta com 3 opções, contagem 3-2-1 e a resposta. O material pode ser PDF, Word, **PowerPoint** (com as anotações), TXT/MD, **fotos do caderno** (arraste várias: viram um material só, lido pela IA de visão) ou o **link de uma página** (Wikipédia, artigo...). |
-| **Roteiros** | Aba **Texto**: escolher entre **3 títulos e 3 ganchos** de abertura sugeridos, editar as falas, trocar quem fala (PROF/ALUNO) no diálogo, editar o quiz, **Conferir com o material** (marca em amarelo palavras e números que não aparecem no material, para achar o que a IA inventou), mudar a ordem (arrastando ou com Alt + setas) e ouvir uma fala. Aba **Imagens**: escolher a imagem de cada fala, com miniatura, aviso de imagem faltando, sugestões e envio na hora. Tudo é salvo sozinho, e só o que mudou é narrado de novo. |
+| **Roteiros** | Aba **Texto**: escolher entre **3 títulos e 3 ganchos** de abertura sugeridos, editar as falas, trocar quem fala (PROF/ALUNO) no diálogo, editar o quiz, **Conferir com o material** (marca em amarelo palavras e números que não aparecem no material, para achar o que a IA inventou), mudar a ordem (arrastando ou com Alt + setas) e ouvir uma fala. Aba **Imagens**: escolher a imagem de cada fala (as imagens e gráficos do próprio PDF, PowerPoint ou Word aparecem como `fig1`, `fig2`... e já entram no vídeo sozinhas), com miniatura, aviso de imagem faltando, sugestões e envio na hora. Tudo é salvo sozinho, e só o que mudou é narrado de novo. |
 | **Gerando** | Etapas, tempo e registro ao vivo, com botão de parar. Se o DoomResume fechar no meio (ou o PC desligar), na próxima vez aparece **Continuar de onde parou**: o que já estava pronto é aproveitado. Os erros aparecem explicados, com o que fazer. Embaixo, a **fila** (tirar um item, **Pausar a fila** para liberar o PC depois do atual, ou **Parar tudo**) e os trabalhos terminados, com atalho para ver o resultado. |
 | **Vídeos** | Assistir no formato de celular, trocar o gameplay ou a voz de uma parte só e abrir a pasta. **Refazer um pedaço** narra de novo só as falas que saíram estranhas (com a mesma voz). **Postar…** mostra a legenda do post com hashtags (editável, fica salva) e exporta vídeo, legenda e capa para `saida\<material>\postar\`. |
 | **Personalidades** | Perfis prontos (tsundere, vovô rabugento...) e os seus, montados com traços, emoção, intensidade, ritmo, gírias, humor e bordão. A personalidade muda o jeito de escrever e de falar, nunca o conteúdo. |
@@ -140,14 +140,14 @@ As últimas escolhas feitas nas telas ficam em `recursos\interface.json`.
 
 Os modelos rodam um de cada vez na placa (primeiro o que escreve, depois a voz). O perfil escolhe os maiores que cabem na sua placa. **Automático** (padrão) olha a memória da placa. Troque em **Opções avançadas > Placa de vídeo**, no instalador ou com `desempenho: placa:` no `config.yaml`.
 
-| Perfil | Roteiros e fotos (Ollama) | Voz (Qwen3-TTS) |
-|---|---|---|
-| 3 a 4 GB | `gemma4:e2b-it-qat` | 0.6B; criar vozes vai no processador |
-| 6 GB | `gemma4:e4b-it-qat` | 0.6B |
-| 8 GB | `gemma4:e4b-it-qat` | 1.7B |
-| 12 GB (padrão, RTX 3060) | `gemma4:12b` | 1.7B |
-| 24 GB ou mais | `gemma4:26b` | 1.7B |
-| Personalizado | o que estiver no `config.yaml` ou na tela | idem |
+| Perfil | Roteiros e fotos (Ollama) | Voz (Qwen3-TTS) | Falas narradas de uma vez |
+|---|---|---|---|
+| 3 a 4 GB | `gemma4:e2b-it-qat` | 0.6B; criar vozes vai no processador | 1 |
+| 6 GB | `gemma4:e4b-it-qat` | 0.6B | 2 |
+| 8 GB | `gemma4:e4b-it-qat` | 1.7B | 3 |
+| 12 GB (padrão, RTX 3060) | `gemma4:12b` | 1.7B | 4 |
+| 24 GB ou mais | `gemma4:26b` | 1.7B | 8 |
+| Personalizado | o que estiver no `config.yaml` ou na tela | idem | `narracao: lote:` |
 
 O que você mesmo escreveu no `config.yaml` sempre vale mais que o perfil. As legendas usam o faster-whisper `large-v3-turbo` no processador em todos os perfis. Quem usava o `qwen3:14b` só porque era o padrão passa para o Gemma 4 na primeira abertura da 1.0.
 
@@ -166,6 +166,8 @@ O DoomResume procura versão nova ao abrir e a cada 30 minutos. Para procurar na
 | Luz do Ollama vermelha ou "Ollama não respondeu" | Abra o app do Ollama (ou rode `ollama serve`). |
 | O `DoomResume.exe` avisa que fechou com erro | O motivo está no fim de `recursos\interface.log`. Para ver ao vivo, rode `python recursos\app\interface.py`. |
 | O `.exe` não acha o Python | Aceite o instalador que ele oferece. Ou escreva o caminho do `pythonw.exe` na primeira linha de `recursos\python.txt` (veja com `where pythonw`). |
+| Demora muito para gerar | A primeira vez com uma voz nova cria a voz e baixa os modelos (só uma vez). Depois disso, veja os horários na tela Gerando. Se a narração estiver lenta, o **Verificar o PC** mostra se a voz roda na placa de vídeo. Numa placa com pouca memória, use o perfil de 6 ou 8 GB. |
+| Uma imagem do PDF não devia aparecer | Na aba **Imagens** do roteiro, apague o `fig` daquela fala. Para desligar todas: `imagens: do_material: false` no `recursos\config.yaml`. |
 | A voz saiu robótica | O motor de vozes ainda não está pronto e ele usou a voz reserva (Kokoro). Termine os passos da página Vozes. |
 | A voz saiu com sotaque de Portugal | Vozes criadas antes da 0.7.1 aparecem com a etiqueta **SOTAQUE ANTIGO** na página Vozes. Clique em **Atualizar esta voz** na voz que você usa, ou em **Criar ou atualizar** no topo para escolher quais. Se ainda puxar para Portugal, clone uma gravação sua de 20 s falando com o seu sotaque. |
 | Saíram vídeos demais para um material pequeno | No automático é no máximo 1 vídeo a cada 5 mil caracteres (`roteiro.caracteres_por_video` no `config.yaml`). Para um número fixo, escolha a quantidade nas Opções avançadas. |
@@ -206,11 +208,11 @@ python recursos\app\perfis.py --ver tsundere
 
 | Etapa | Ferramenta local | Fica salvo em `saida\<material>\` |
 |---|---|---|
-| 1. Ler o material | PyMuPDF | `texto.txt` |
-| 2. Resumir em tópicos | Ollama + Gemma 4 12B | `topicos.json` |
+| 1. Ler o material e tirar as imagens | PyMuPDF | `texto.txt`, `figuras\fig1.png`... |
+| 2. Resumir em tópicos (pulado se o material tiver menos de 6 mil caracteres) | Ollama + Gemma 4 12B | `topicos.json` |
 | 3. Planejar a série cobrindo tudo | Ollama + Gemma 4 12B | `plano.json` |
 | 4. Escrever os roteiros | Ollama + Gemma 4 12B | `roteiros\ep01.json`... |
-| 5. Narrar | Qwen3-TTS 1.7B (Kokoro de reserva) | `ep01\narracao.wav` |
+| 5. Narrar, várias falas de uma vez | Qwen3-TTS 1.7B (Kokoro de reserva) | `ep01\narracao.wav` |
 | 6. Sincronizar as legendas | faster-whisper large-v3-turbo | `ep01\palavras.json`, `legendas.ass` |
 | 7. Montar em 1080x1920 | FFmpeg (NVENC) | `videos\01 - Titulo.mp4` |
 
@@ -274,6 +276,8 @@ python recursos\app\tests\teste_10.py              # teste decisivo: fila PDF + 
 python recursos\app\tests\teste_placas.py          # perfis de placa de 3 a 24 GB e personalizado
 python recursos\app\tests\teste_autoteste.py       # o Teste completo do Verificar o PC
 python recursos\app\tests\teste_lancamento.py      # Relatar um problema e aviso de responsabilidade
+python recursos\app\tests\teste_figuras.py         # imagens e gráficos do PDF/PowerPoint no vídeo
+python recursos\app\tests\teste_velocidade.py      # voz em lote e material curto sem resumo
 ```
 
 No PC de verdade, rode **Verificar o PC > Teste completo** e siga [recursos/docs/TESTES_FINAIS.md](recursos/docs/TESTES_FINAIS.md) antes de lançar.

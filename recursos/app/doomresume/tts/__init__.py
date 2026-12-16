@@ -135,6 +135,7 @@ def criar_motor(cfg: Secao, log=print) -> MotorTTS:
             motor.velocidade_externa = float(n.velocidade)
             motor.log = log
             motor.assinatura = assinatura_cfg(cfg)
+            motor.lote = int(n.get("lote", 1) or 1)
             return motor
         reserva = n.get("voz_reserva") or "pm_alex"
         log(f"AVISO: {problema}. Narrando com a voz reserva do Kokoro ({reserva}).")
@@ -169,12 +170,13 @@ def criar_motor_b(cfg: Secao, motor: MotorTTS, log=print) -> MotorTTS:
     return criar_motor(cb, log)
 
 
-def fala_com_motor(fala, motor: MotorTTS, motor_b: MotorTTS | None) -> np.ndarray:
+def fala_com_motor(fala, motor: MotorTTS, motor_b: MotorTTS | None, bruto: np.ndarray | None = None) -> np.ndarray:
     """Áudio de uma fala, com a voz certa (no diálogo, "b" fala com a segunda voz). A velocidade final
-    é a do motor principal (aplicada no áudio inteiro): a da segunda voz é acertada aqui."""
+    é a do motor principal (aplicada no áudio inteiro): a da segunda voz é acertada aqui.
+    `bruto` = o áudio já gerado em lote (então só acerta o resto)."""
     if motor_b is None or fala.quem != "b":
-        return _aparar(motor.falar(fala.texto), motor.taxa)
-    audio = _aparar(motor_b.falar(fala.texto), motor_b.taxa)
+        return _aparar(motor.falar(fala.texto) if bruto is None else bruto, motor.taxa)
+    audio = _aparar(motor_b.falar(fala.texto) if bruto is None else bruto, motor_b.taxa)
     if motor_b.taxa != motor.taxa:
         n = int(len(audio) * motor.taxa / motor_b.taxa)
         audio = np.interp(np.linspace(0, len(audio) - 1, n), np.arange(len(audio)), audio).astype(np.float32)
@@ -183,6 +185,18 @@ def fala_com_motor(fala, motor: MotorTTS, motor_b: MotorTTS | None) -> np.ndarra
     if abs(vb / va - 1.0) > 0.01:
         audio = acelerar(audio, motor.taxa, vb / va)
     return audio
+
+
+def _gerar_em_lote(falas, motor: MotorTTS, motor_b: MotorTTS | None) -> dict[int, np.ndarray]:
+    """Motores que sabem gerar várias falas juntas (Qwen3-TTS na GPU) fazem isso aqui: índice -> áudio."""
+    prontos: dict[int, np.ndarray] = {}
+    for m, quais in ((motor, [i for i, f in enumerate(falas) if motor_b is None or f.quem != "b"]),
+                     (motor_b, [i for i, f in enumerate(falas) if motor_b is not None and f.quem == "b"])):
+        if m is None or not quais or not hasattr(m, "falar_lote") or int(getattr(m, "lote", 1) or 1) < 2:
+            continue
+        for i, audio in zip(quais, m.falar_lote([falas[i].texto for i in quais])):
+            prontos[i] = audio
+    return prontos
 
 
 def narrar_roteiro(motor: MotorTTS, roteiro: Roteiro, destino: Path, pausa: float,
@@ -194,8 +208,9 @@ def narrar_roteiro(motor: MotorTTS, roteiro: Roteiro, destino: Path, pausa: floa
     v = float(getattr(motor, "velocidade_externa", 1.0) or 1.0)
     contagem = np.zeros(int(motor.taxa * pausa_quiz * v), dtype=np.float32)  # depois de acelerar, ~pausa_quiz
     t = 0.0
-    for fala in roteiro.falas:
-        audio = fala_com_motor(fala, motor, motor_b)
+    prontos = _gerar_em_lote(roteiro.falas, motor, motor_b)
+    for i, fala in enumerate(roteiro.falas):
+        audio = fala_com_motor(fala, motor, motor_b, prontos.get(i))
         fala.inicio = t
         t += len(audio) / motor.taxa
         fala.fim = t

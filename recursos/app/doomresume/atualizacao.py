@@ -69,6 +69,10 @@ def _novidades(tag: str) -> list[str]:
     return [ln for ln in linhas if ln.strip()][:15]
 
 
+def _numeros(versao: str) -> tuple[int, ...]:
+    return tuple(int(n) for n in re.findall(r"\d+", versao or "")[:3])
+
+
 def verificar() -> dict:
     """Pergunta ao GitHub se há versão nova publicada. Não muda nenhum arquivo do programa."""
     base = {"pode": False, "nova": False, "versao": __version__}
@@ -79,7 +83,7 @@ def verificar() -> dict:
     if r.returncode != 0:
         return {**base, "motivo": "Sem conexão com o GitHub agora.", "detalhe": r.stderr[-500:]}
     ultima = _ultima_versao()
-    if not ultima or _ja_tem(ultima):
+    if not ultima or _ja_tem(ultima) or _numeros(ultima) <= _numeros(__version__):  # nunca "atualiza" para trás
         return {**base, "pode": True, "ultima": ultima.lstrip("v") or __version__}
     return {**base, "pode": True, "nova": True, "ultima": ultima.lstrip("v"), "novidades": _novidades(ultima)}
 
@@ -95,7 +99,7 @@ def atualizar(log=print) -> dict:
         log(r.stderr)
         return {"ok": False, "erro": "Sem conexão com o GitHub agora. Tente de novo daqui a pouco."}
     ultima = _ultima_versao()
-    if not ultima or _ja_tem(ultima):
+    if not ultima or _ja_tem(ultima) or _numeros(ultima) <= _numeros(__version__):  # nunca "atualiza" para trás
         return {"ok": True, "reiniciar": False, "versao": __version__}
     antes = _git("rev-parse", "HEAD").stdout.strip()
     log(f"Baixando a versão {ultima}…")

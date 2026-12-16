@@ -54,6 +54,8 @@ Marque `[x]` em cada item que passar. Quando algo falhar, anote o que apareceu n
 - [ ] 2 ou 3 fotos do caderno juntas, que viram um material só.
 - [ ] Link de uma página da Wikipédia.
 - [ ] TXT curto: deve virar **1 vídeo**, não vários.
+- [ ] PDF curto com imagens (ex.: o da Montanha-Russa): a tela Gerando diz "Material curto: indo direto para o plano" e "N imagem(ns) do material vão aparecer no vídeo".
+- [ ] **Tempo:** com uma voz que já existe, anote os horários da tela Gerando. Um PDF de 3 páginas deve ficar bem abaixo dos 20 min da 1.1. Mande o print se alguma etapa passar de 3 min.
 
 ### D. Fila, pausa e retomada (o teste decisivo)
 - [ ] Arrastar PDF + PowerPoint + fotos de uma vez: os três entram na fila.
@@ -70,11 +72,13 @@ Marque `[x]` em cada item que passar. Quando algo falhar, anote o que apareceu n
 - [ ] **Conferir com o material**: as marcações fazem sentido.
 - [ ] Editar o quiz e marcar outra resposta certa.
 - [ ] Aba **Imagens**: escolher uma imagem para uma palavra "não encontrada".
+- [ ] Aba **Imagens** de um PDF com figuras: aparecem as miniaturas `fig1`, `fig2`... Apagar o `fig` de uma fala e escrever em outra: o vídeo muda junto.
 - [ ] Fechar e reabrir o programa: as edições continuam lá.
 
 ### F. Vídeos
 - [ ] Cada parte toca no celular de pré-visualização. Legenda grande, sincronizada, sem palavra cortada.
 - [ ] Imagens aparecem quando a palavra é dita.
+- [ ] As imagens e gráficos do PDF aparecem com moldura branca, legíveis em cima do gameplay, por uns 3 s.
 - [ ] Música de fundo baixa, sem cobrir a voz.
 - [ ] **Outro gameplay**: remonta rápido, sem narrar de novo.
 - [ ] **Trocar voz**: narra de novo com a voz nova.

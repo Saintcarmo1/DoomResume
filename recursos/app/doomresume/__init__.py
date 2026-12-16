@@ -1,5 +1,5 @@
 """DoomResume: transforma material de estudo em vídeos curtos estilo doomscrolling, 100% local."""
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 __autor__ = "Caio"
 __github__ = "https://github.com/Saintcarmo1"
 __licenca__ = "MIT"

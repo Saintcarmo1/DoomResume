@@ -174,7 +174,7 @@ class Roteirista:
         return plano
 
     # 3) escrever ----------------------------------------------------------
-    def escrever(self, plano: dict, indice: int) -> Roteiro:
+    def escrever(self, plano: dict, indice: int, figuras: list[dict] | None = None) -> Roteiro:
         eps = plano["episodios"]
         ep = eps[indice]
         total = len(eps)
@@ -197,6 +197,11 @@ class Roteirista:
                       "'quem' = \"b\" é o " + b + ". Alterne entre os dois como uma conversa de verdade "
                       "(a fala de um responde a do outro), com A em uns 60% das falas. B faz as perguntas "
                       "que o público faria e A explica. O conteúdo continua sendo o dos pontos acima.")
+        if figuras:
+            from .figuras import lista_para_prompt
+            extra += ("\nIMAGENS DO MATERIAL que podem aparecer no vídeo (chave: texto perto dela):\n"
+                      + lista_para_prompt(figuras) + "\nQuando uma fala tratar do que a imagem mostra, "
+                      "coloque a chave dela (ex.: 'fig1') em 'imagem'. Use cada uma uma vez só.")
         if quiz:
             extra += ("\nEm 'quiz' escreva UMA pergunta de múltipla escolha sobre o que ESTE vídeo ensinou, "
                       "com exatamente 3 'opcoes' curtas (até 6 palavras cada), só uma certa, e em 'correta' o "

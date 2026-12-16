@@ -66,7 +66,7 @@ def eventos_quiz(q: dict, ini: float, fim_pergunta: float, resp: float, fim: flo
     up = (lambda t: t.upper()) if maiusculas else (lambda t: t)
     verde = "&H5AD12E&"
     ev = [f"Dialogue: 2,{_tempo(ini)},{_tempo(fim)},Quiz,,0,0,{int(H * 0.16)},,"
-          f"{{\\fad(150,200)\\c{c_destaque}}}{up('QUIZ!')}\\N{{\\c&HFFFFFF&}}{_escapar(_quebrar(up(q['pergunta']), 22))}"]
+          f"{{\\fad(150,200)\\c{c_destaque}}}{up('QUIZ!')}\\N{{\\c&HFFFFFF&}}{_quebrar(_escapar(up(q['pergunta'])), 22)}"]
     for i, op in enumerate(q["opcoes"]):
         yy = int(H * (0.50 + 0.085 * i))
         texto = _escapar(f"{LETRAS[i]}) {up(op)}")

@@ -18,7 +18,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Optional
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 import requests
 from fastapi import FastAPI, HTTPException, Request
@@ -1064,6 +1064,22 @@ def criar_app() -> FastAPI:
             raise HTTPException(404, "Esse item já saiu da fila.")
         return trabalho.resumo()
 
+    @app.get("/api/projetos/{nome}/figuras")
+    def listar_figuras(nome: str):
+        """Imagens tiradas do material (PDF, PPTX, DOCX): chave fig1, fig2... para usar nas falas."""
+        from ..figuras import carregar
+        return [{"chave": f["chave"], "pagina": f.get("pagina", 0), "contexto": f.get("contexto", ""),
+                 "url": f"/api/projetos/{quote(nome)}/figuras/{f['arquivo']}"} for f in carregar(pasta_projeto(nome))]
+
+    @app.get("/api/projetos/{nome}/figuras/{arquivo}")
+    def arquivo_figura(nome: str, arquivo: str):
+        from ..figuras import pasta_figuras
+        pasta = pasta_figuras(pasta_projeto(nome)).resolve()
+        alvo = (pasta / arquivo).resolve()
+        if alvo.parent != pasta or not alvo.is_file() or alvo.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
+            raise HTTPException(404)
+        return FileResponse(alvo, headers={"Cache-Control": "no-cache"})
+
     @app.get("/api/projetos/{nome}/capa/{n}")
     def capa(nome: str, n: int):
         p = pasta_projeto(nome)
@@ -1542,10 +1558,19 @@ def criar_app() -> FastAPI:
     @app.post("/api/imagens/achar")
     def achar_imagens(dados: dict):
         """Para cada palavra-chave: as imagens que o vídeo pode usar (a primeira é a que aparece na prévia)."""
+        from ..figuras import arquivo_da_chave, chave_de_figura
         from ..montagem import imagens_da_chave
         pasta = pasta_imagens()
+        projeto = str(dados.get("projeto") or "")
         out = {}
         for chave in dict.fromkeys(str(c) for c in (dados.get("chaves") or []) if str(c).strip()):
+            if chave_de_figura(chave):  # fig2 = imagem tirada do material deste projeto
+                try:
+                    fig = arquivo_da_chave(chave, pasta_projeto(projeto)) if projeto else None
+                except HTTPException:
+                    fig = None
+                out[chave] = [f"/api/projetos/{quote(projeto)}/figuras/{fig.name}"] if fig else []
+                continue
             achadas = imagens_da_chave(chave, pasta)
             out[chave] = [f"/api/imagens/arquivo/{p.name}" for p in achadas[:6]]
         return out
