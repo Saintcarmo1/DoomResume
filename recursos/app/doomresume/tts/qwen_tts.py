@@ -122,6 +122,35 @@ class QwenTTS(MotorTTS):
                      f"gerando de novo: {texto[:60]}")
         return melhor
 
+    def falar_lote(self, textos: list[str]) -> list[np.ndarray]:
+        """Várias falas de uma vez (a GPU gera o lote em paralelo: bem mais rápido que uma por uma).
+        As que saírem com duração estranha são refeitas sozinhas, como em `falar`."""
+        tam = max(1, int(getattr(self, "lote", 1) or 1))
+        if tam == 1 or len(textos) < 2:
+            return [self.falar(t) for t in textos]
+        saida: list[np.ndarray] = []
+        for i in range(0, len(textos), tam):
+            grupo = textos[i:i + tam]
+            esperados = [duracao_esperada(t) for t in grupo]
+            limite = int(12 * (max(esperados) * 2.5 + 4))
+            try:
+                wavs, sr = self.modelo.generate_voice_clone(
+                    text=grupo, language=[getattr(self, "lingua", IDIOMA)] * len(grupo),
+                    voice_clone_prompt=self.prompt, temperature=self.temperatura, max_new_tokens=limite)
+            except Exception as e:  # falta de memória no lote: segue uma por uma
+                self.log(f"  lote de {len(grupo)} falas não coube ({e.__class__.__name__}); narrando uma por uma.")
+                _liberar_gpu()
+                self.lote = 1
+                return saida + [self.falar(t) for t in textos[i:]]
+            for texto, wav, esperado in zip(grupo, wavs, esperados):
+                audio = _para_taxa(wav, sr, self.taxa)
+                if estranheza(len(audio) / self.taxa, esperado) > 0:
+                    self.log(f"  fala com duração estranha ({len(audio) / self.taxa:.1f}s, esperado ~{esperado:.1f}s), "
+                             f"gerando de novo: {texto[:60]}")
+                    audio = self.falar(texto)
+                saida.append(audio)
+        return saida
+
     def liberar(self) -> None:
         del self.modelo
         _liberar_gpu()

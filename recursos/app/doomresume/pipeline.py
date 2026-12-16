@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from . import idiomas, personalidades
+from . import figuras, idiomas, personalidades
 from .alinhamento import criar_alinhador
 from .config import Secao, caminho
 from .legendas import gerar_ass
@@ -109,11 +109,22 @@ class Pipeline:
             texto_arq.write_text(extrair_texto(self.material, self.cfg, self.log), encoding="utf-8")
         texto = texto_arq.read_text(encoding="utf-8")
         self.log(f"Material com {len(texto):,} caracteres")
+        figs: list[dict] = []
+        if self.cfg.imagens.ativado and self.cfg.imagens.get("do_material", True):
+            if refazer or not (figuras.pasta_figuras(self.pasta) / "figuras.json").exists():
+                figuras.extrair(self.material, self.pasta, self.log)
+            figs = figuras.carregar(self.pasta)
 
         topicos_arq = self.pasta / "topicos.json"
         if refazer or not topicos_arq.exists():
-            self.log("Resumindo o material em tópicos...")
-            salvar_json(topicos_arq, escritor.resumir(texto))
+            if len(texto) <= int(self.cfg.roteiro.get("resumo_minimo", 6000) or 0):
+                # material curto: o plano lê o texto inteiro direto (uma chamada ao modelo a menos)
+                self.log("Material curto: indo direto para o plano (sem a etapa de resumo).")
+                paragrafos = [p.strip() for p in re.split(r"\n\s*\n", texto) if p.strip()]
+                salvar_json(topicos_arq, [{"titulo": self.material.stem, "pontos": paragrafos or [texto]}])
+            else:
+                self.log("Resumindo o material em tópicos...")
+                salvar_json(topicos_arq, escritor.resumir(texto))
         topicos = ler_json(topicos_arq)
 
         if refazer or not plano_arq.exists():
@@ -125,11 +136,16 @@ class Pipeline:
             self.log(f"   {i:02d}. {ep['titulo']}")
 
         roteiros = []
+        grupos = figuras.dividir_por_episodio(figs, plano) if figs else []
         for i in range(len(plano["episodios"])):
             arq = pasta_rot / f"ep{i + 1:02d}.json"
             if refazer or not arq.exists():
                 self.log(f"Escrevendo roteiro {i + 1}/{len(plano['episodios'])}...")
-                salvar_json(arq, escritor.escrever(plano, i).para_dict())
+                figs_ep = grupos[i] if grupos else []
+                novo = escritor.escrever(plano, i, figs_ep)
+                if figs_ep:
+                    figuras.encaixar(novo.falas, figs_ep)
+                salvar_json(arq, novo.para_dict())
                 invalidar_episodio(self.pasta, i + 1)
             roteiros.append(Roteiro.de_dict(ler_json(arq)))
         escritor.liberar()

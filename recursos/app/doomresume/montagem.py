@@ -81,22 +81,32 @@ def montar(roteiro: Roteiro, fundo: Fundo, narracao: Path, legendas: Path, durac
 
     # Imagens/memes que aparecem durante as falas
     if cfg.imagens.ativado:
+        from .figuras import arquivo_da_chave, chave_de_figura
         pasta_img = caminho(cfg.imagens.pasta)
         faltando = []
         for k, fala in enumerate(roteiro.falas):
             if not fala.imagem:
                 continue
-            img = achar_imagem(fala.imagem, pasta_img)
+            figura = chave_de_figura(fala.imagem)
+            # fig3 = imagem tirada do próprio material (saida/<material>/figuras); o resto vem de recursos/imagens
+            img = arquivo_da_chave(fala.imagem, pasta_ep.parent) if figura else achar_imagem(fala.imagem, pasta_img)
             if img is None:
-                faltando.append(fala.imagem)
+                if not figura:
+                    faltando.append(fala.imagem)
                 continue
             idx = len(entradas)
             entradas.append(["-loop", "1", "-t", f"{duracao + 0.5:.2f}", "-i", str(img)])
-            ini, fim = fala.inicio, min(fala.fim, fala.inicio + float(cfg.imagens.duracao_max))
+            dur = float(cfg.imagens.get("duracao_figura", 3.5) if figura else cfg.imagens.duracao_max)
+            ini = fala.inicio
+            fim = min(ini + dur, duracao) if figura else min(fala.fim, ini + dur)
             larg, alt = int(cfg.imagens.largura), int(cfg.imagens.altura_max)
             y = int(H * float(cfg.imagens.altura))
-            filtros.append(f"[{idx}:v]scale={larg}:{alt}:force_original_aspect_ratio=decrease,"
-                           f"format=rgba[img{k}]")
+            if figura:  # figura do material: moldura branca, para ler bem em cima do gameplay
+                filtros.append(f"[{idx}:v]scale={larg - 28}:{alt - 28}:force_original_aspect_ratio=decrease,"
+                               f"pad=iw+28:ih+28:14:14:color=white,format=rgba[img{k}]")
+            else:
+                filtros.append(f"[{idx}:v]scale={larg}:{alt}:force_original_aspect_ratio=decrease,"
+                               f"format=rgba[img{k}]")
             filtros.append(f"[{v}][img{k}]overlay=x=(W-w)/2:y={y}-h/2:"
                            f"enable='between(t,{ini:.2f},{fim:.2f})'[v{k}]")
             v = f"v{k}"

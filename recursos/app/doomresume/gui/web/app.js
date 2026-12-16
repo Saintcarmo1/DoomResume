@@ -834,6 +834,10 @@ function desenharRoteiros() {
     };
     R.checagem = null;
     R.ep = ep.numero;
+    if (R.projeto !== S.projeto) {  // fig1, fig2... são de cada material
+      for (const k of Object.keys(R.achadas)) if (/^fig\d+$/.test(k)) delete R.achadas[k];
+      R.figuras = null;
+    }
     R.projeto = S.projeto;
   }
   $("#ep-parte").textContent = `Parte ${ep.numero} de ${S.info.lista.length}`;
@@ -1048,7 +1052,7 @@ async function buscarImagens() {
   const chaves = [...new Set(R.rascunho.falas.map((f) => chaveImg(f.imagem)).filter(Boolean))];
   const faltam = chaves.filter((c) => !(c in R.achadas));
   if (faltam.length) {
-    try { Object.assign(R.achadas, await enviarJSON("/api/imagens/achar", "POST", { chaves: faltam })); } catch (_) { return; }
+    try { Object.assign(R.achadas, await enviarJSON("/api/imagens/achar", "POST", { chaves: faltam, projeto: R.projeto })); } catch (_) { return; }
   }
   document.querySelectorAll("#falas .fala-img").forEach(atualizarLinhaImagem);
   const falas = R.rascunho.falas, com = falas.filter((f) => chaveImg(f.imagem));
@@ -1060,6 +1064,14 @@ async function buscarImagens() {
   $("#resumo-imagens").innerHTML = `<span><b>${com.length}</b> de ${falas.length} falas com imagem</span>`
     + (sem ? `<span class="dica alerta"><b style="color: inherit">${sem}</b> sem arquivo em recursos/imagens: escolha uma imagem ou troque a palavra</span>` : "")
     + `<span>Uma imagem a cada 3 falas costuma ficar bom. A imagem aparece por até 2,5 s no começo da fala.</span>`;
+  if (R.figuras === null || R.figuras === undefined) {
+    try { R.figuras = await api(`/api/projetos/${encodeURIComponent(R.projeto)}/figuras`); } catch (_) { R.figuras = []; }
+  }
+  if (R.figuras.length) {
+    $("#resumo-imagens").insertAdjacentHTML("beforeend", `<div class="figuras-material"><span>Imagens do material (escreva a chave na fala):</span>`
+      + R.figuras.map((f) => `<figure title="${esc(f.contexto || "")}"><img src="${esc(f.url)}" alt=""><figcaption>${esc(f.chave)}${f.pagina ? ` · p. ${f.pagina}` : ""}</figcaption></figure>`).join("")
+      + `</div>`);
+  }
 }
 
 async function carregarListaImagens() {

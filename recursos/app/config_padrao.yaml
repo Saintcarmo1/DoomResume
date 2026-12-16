@@ -27,6 +27,7 @@ roteiro:
   personalidade: ""      # texto livre com a personalidade do narrador (o perfil preenche sozinho)
   instrucoes: ""         # pedidos livres para o roteiro, ex. "termine chamando para a parte 2"
   tamanho_bloco: 6000    # caracteres por pedaço do PDF na etapa de resumo
+  resumo_minimo: 6000    # material menor que isso vai direto para o plano (pula a etapa de resumo)
 
 narracao:
   motor: qwen            # qwen (natural, banco de vozes) | kokoro | piper | espeak (só teste)
@@ -38,6 +39,7 @@ narracao:
   qwen_modelo: Qwen/Qwen3-TTS-12Hz-1.7B-Base        # 0.6B-Base é mais leve e rápido
   qwen_design: Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign # usado só para criar vozes novas
   qwen_temperatura: 0.8  # menor = mais estável, maior = mais expressivo
+  lote: 4                # falas narradas de uma vez na placa (mais = mais rápido e mais memória; 1 = uma por vez)
   voz_reserva: pm_alex   # voz do Kokoro usada se o Qwen3-TTS ou a voz ainda não estiverem prontos
   voz_dialogo: narradora_animada  # no modo diálogo: a voz de quem pergunta (kokoro: pf_dora)
   voz_reserva_dialogo: pf_dora    # voz do Kokoro para quem pergunta se o Qwen3-TTS não estiver pronto
@@ -73,6 +75,8 @@ imagens:
   largura: 760          # tamanho máximo da imagem (px)
   altura_max: 680
   altura: 0.36           # centro vertical da imagem (0 = topo)
+  do_material: true      # tira as imagens/gráficos do PDF, PPTX e DOCX e mostra no vídeo
+  duracao_figura: 3.5    # segundos na tela de cada imagem do material
 
 musica:
   ativado: true

@@ -27,17 +27,20 @@ PLACAS = {
         ("roteiro", "modelo"): "gemma4:26b",               # ~17 GB; o melhor que cabe em 24 GB
         ("roteiro", "modelo_visao"): "gemma4:26b",
         ("roteiro", "contexto"): 16384,
+        ("narracao", "lote"): 8,                           # narra 8 falas de uma vez
     }},
     12: {"nome": "12 GB", "vram_voz": 5.0, "trocar": {}},
     8: {"nome": "8 GB", "vram_voz": 5.0, "trocar": {
         ("roteiro", "modelo"): "gemma4:e4b-it-qat",        # ~6 GB; também lê fotos
         ("roteiro", "modelo_visao"): "gemma4:e4b-it-qat",
+        ("narracao", "lote"): 3,
     }},
     6: {"nome": "6 GB", "vram_voz": 3.0, "trocar": {
         ("roteiro", "modelo"): "gemma4:e4b-it-qat",        # parte fica na memória do PC: um pouco mais lento
         ("roteiro", "modelo_visao"): "gemma4:e4b-it-qat",
         ("roteiro", "contexto"): 6144,
         ("narracao", "qwen_modelo"): "Qwen/Qwen3-TTS-12Hz-0.6B-Base",   # narra com a versão menor
+        ("narracao", "lote"): 2,
     }},
     3: {"nome": "3 a 4 GB", "vram_voz": 2.0, "trocar": {
         ("roteiro", "modelo"): "gemma4:e2b-it-qat",        # o menor Gemma 4; roteiros mais simples
@@ -45,6 +48,7 @@ PLACAS = {
         ("roteiro", "contexto"): 4096,
         ("narracao", "qwen_modelo"): "Qwen/Qwen3-TTS-12Hz-0.6B-Base",
         ("narracao", "design_dispositivo"): "cpu",         # criar vozes não cabe na placa: vai no processador (lento, uma vez só)
+        ("narracao", "lote"): 1,                           # uma fala por vez
     }},
 }
 # "personalizado": nada é trocado; vale o que estiver no config.yaml (o instalador escreve lá)
