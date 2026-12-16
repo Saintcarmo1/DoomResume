@@ -449,7 +449,8 @@ def criar_app() -> FastAPI:
     def sistema():
         cfg = carregar()
         ok, modelos = modelos_ollama(cfg.roteiro.url)
-        estilos = sorted(p.stem for p in (APP / "prompts" / "estilos").glob("*.md"))
+        from .. import favoritos as F
+        estilos = [e["id"] for e in F.estilos()]
         pref = ler_preferencias()
         r = cfg.roteiro
         padrao = {
@@ -908,6 +909,94 @@ def criar_app() -> FastAPI:
             raise HTTPException(501, "Banco de vozes não instalado")
         V.remover(nome)
         return {"ok": True}
+
+    # ---- estilos e favoritos (tela Novo)
+    @app.get("/api/favoritos")
+    def ver_favoritos():
+        from .. import favoritos as F
+        cfg = carregar()
+        pref = ler_preferencias()
+        lista = F.ler(voz=pref.get("voz") or cfg.narracao.voz,
+                      velocidade=float(pref.get("velocidade") or cfg.narracao.velocidade))
+        return {"favoritos": lista, "estilos": F.estilos()}
+
+    @app.put("/api/favoritos")
+    def salvar_favoritos(dados: dict):
+        from .. import favoritos as F
+        try:
+            return {"favoritos": F.salvar(dados.get("favoritos"))}
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.put("/api/estilos")
+    def salvar_estilo(dados: dict):
+        from .. import favoritos as F
+        try:
+            return F.salvar_estilo(str(dados.get("nome", "")), str(dados.get("texto", "")), str(dados.get("id") or ""),
+                                  novo=not dados.get("id"))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.delete("/api/estilos/{eid}")
+    def apagar_estilo(eid: str):
+        from .. import favoritos as F
+        em_uso = [f["nome"] for f in F.ler() if f and f["estilo"] == eid]
+        if em_uso and not any(e["id"] == eid and e["origem"] == "editado" for e in F.estilos()):
+            raise HTTPException(409, f"Esse estilo está no favorito {', '.join(em_uso)}. Troque o estilo do favorito antes.")
+        F.apagar_estilo(eid)
+        return {"ok": True}
+
+    # ---- imagens das palavras-chave (tela Roteiros > Imagens)
+    def pasta_imagens() -> Path:
+        return caminho(carregar().imagens.pasta)
+
+    @app.get("/api/imagens")
+    def listar_imagens():
+        from ..montagem import EXT_IMG
+        pasta = pasta_imagens()
+        nomes = sorted(p.name for p in pasta.iterdir() if p.suffix.lower() in EXT_IMG) if pasta.is_dir() else []
+        return {"pasta": str(pasta), "imagens": [{"nome": n, "url": f"/api/imagens/arquivo/{n}"} for n in nomes]}
+
+    @app.get("/api/imagens/arquivo/{nome}")
+    def arquivo_imagem(nome: str):
+        pasta = pasta_imagens().resolve()
+        alvo = (pasta / nome).resolve()
+        if alvo.parent != pasta or not alvo.is_file():
+            raise HTTPException(404)
+        return FileResponse(alvo, headers={"Cache-Control": "no-cache"})
+
+    @app.post("/api/imagens/achar")
+    def achar_imagens(dados: dict):
+        """Para cada palavra-chave: as imagens que o vídeo pode usar (a primeira é a que aparece na prévia)."""
+        from ..montagem import imagens_da_chave
+        pasta = pasta_imagens()
+        out = {}
+        for chave in dict.fromkeys(str(c) for c in (dados.get("chaves") or []) if str(c).strip()):
+            achadas = imagens_da_chave(chave, pasta)
+            out[chave] = [f"/api/imagens/arquivo/{p.name}" for p in achadas[:6]]
+        return out
+
+    @app.post("/api/imagens")
+    async def enviar_imagem(request: Request):
+        """Guarda uma imagem em recursos/imagens com o nome da palavra-chave (ex. chocado.png)."""
+        from ..alinhamento import normalizar
+        from ..montagem import EXT_IMG
+        ext = Path(unquote(request.headers.get("x-arquivo", ""))).suffix.lower()
+        if ext not in EXT_IMG:
+            raise HTTPException(400, "Use uma imagem PNG, JPG ou WEBP.")
+        chave = normalizar(unquote(request.headers.get("x-chave", "")))
+        if not chave:
+            raise HTTPException(400, "Escreva a palavra-chave antes de escolher a imagem.")
+        dados = await request.body()
+        if not dados:
+            raise HTTPException(400, "Arquivo vazio.")
+        pasta = pasta_imagens()
+        pasta.mkdir(parents=True, exist_ok=True)
+        destino, n = pasta / f"{chave}{ext}", 2
+        while destino.exists():  # outra imagem para a mesma chave: o vídeo sorteia entre elas
+            destino, n = pasta / f"{chave}_{n}{ext}", n + 1
+        destino.write_bytes(dados)
+        return {"nome": destino.name, "url": f"/api/imagens/arquivo/{destino.name}"}
 
     app.mount("/", StaticFiles(directory=WEB), name="web")
     return app

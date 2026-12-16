@@ -55,11 +55,13 @@ ESQUEMA_ROTEIRO = {
 
 
 def _sistema(estilo: str) -> str:
+    from .favoritos import caminho_estilo
     base = (APP / "prompts" / "sistema.md").read_text(encoding="utf-8")
-    arq = APP / "prompts" / "estilos" / f"{estilo}.md"
-    if not arq.exists():
-        raise FileNotFoundError(f"Estilo '{estilo}' não existe em recursos/app/prompts/estilos/")
-    return base.replace("{estilo}", arq.read_text(encoding="utf-8"))
+    arq = caminho_estilo(estilo)  # um seu (recursos/estilos/) ou um de fábrica (recursos/app/prompts/estilos/)
+    if arq is None:
+        raise FileNotFoundError(f"O estilo '{estilo}' não existe (nem em recursos/estilos/ nem em recursos/app/prompts/estilos/)")
+    texto = re.sub(r"^\s*#[^\n]*\n", "", arq.read_text(encoding="utf-8"))  # "# Nome" é só para a tela
+    return base.replace("{estilo}", texto)
 
 
 class Roteirista:

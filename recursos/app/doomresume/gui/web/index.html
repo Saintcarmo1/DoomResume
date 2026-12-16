@@ -92,7 +92,6 @@
           <div class="grupo-titulo">ROTEIRO</div>
           <div class="cartao">
             <div class="linha"><label for="modelo">Modelo de IA</label><div class="valor"><select class="campo" id="modelo"></select></div></div>
-            <div class="linha"><span>Estilo</span><div class="pilulas" id="estilos"></div></div>
             <div class="linha"><span>Formato</span><div class="pilulas" id="modos"></div></div>
             <div class="linha"><span>Quantidade de vídeos</span>
               <div class="passo"><span class="dica" id="qtd"></span>
@@ -119,6 +118,11 @@
             <div class="dica" style="margin-top: 6px">O roteirista segue esses pedidos em todos os vídeos deste material.</div>
           </div>
         </div>
+        <div>
+          <div class="grupo-titulo">FAVORITOS <span class="dica-titulo">estilo do roteiro, personalidade, voz e velocidade num clique</span></div>
+          <div class="favoritos" id="favoritos"></div>
+          <div class="fav-atual" id="fav-atual"></div>
+        </div>
         <div class="acoes">
           <button class="btn" id="gerar-direto" disabled>Gerar tudo direto</button>
           <button class="btn pri" id="escrever" disabled>Escrever roteiros</button>
@@ -135,8 +139,15 @@
             <div class="dica" id="ep-parte"></div>
             <input id="ep-titulo" aria-label="Título do episódio">
           </div>
+          <div class="segmento" role="tablist" aria-label="O que editar">
+            <button role="tab" data-aba="texto" class="on">Texto</button>
+            <button role="tab" data-aba="imagens">Imagens <span class="selo-aba" id="selo-imagens" hidden></span></button>
+          </div>
         </div>
+        <div class="resumo-imagens" id="resumo-imagens" hidden></div>
         <div class="falas" id="falas"></div>
+        <datalist id="lista-imagens"></datalist>
+        <input type="file" id="arquivo-imagem" accept=".png,.jpg,.jpeg,.webp" hidden>
         <div class="editor-pe">
           <span class="dica" id="salvo">As alterações são salvas sozinhas.</span>
           <button class="btn" id="reescrever">Reescrever tudo com IA</button>
@@ -258,6 +269,46 @@
   </div>
 </main>
 </div>
+<dialog class="dialogo" id="dlg-fav" aria-labelledby="dlg-fav-titulo">
+  <form method="dialog" class="dialogo-corpo">
+    <h2 id="dlg-fav-titulo">Favorito</h2>
+    <div class="cartao">
+      <div class="linha"><label for="fav-nome">Nome</label><div class="valor"><input class="campo emoji-campo" id="fav-emoji" maxlength="4" aria-label="Emoji"><input class="campo" id="fav-nome" maxlength="40" placeholder="Ex.: Fofoca da tia"></div></div>
+      <div class="linha"><label for="fav-estilo">Estilo do roteiro</label><div class="valor"><select class="campo" id="fav-estilo"></select><button type="button" class="btn peq" id="fav-estilo-editar">Editar</button><button type="button" class="btn peq" id="fav-estilo-novo">+ Novo estilo</button></div></div>
+      <div class="linha"><label for="fav-perfil">Personalidade</label><div class="valor"><select class="campo" id="fav-perfil"></select></div></div>
+      <div class="linha"><label for="fav-voz">Voz</label><div class="valor"><select class="campo" id="fav-voz"></select></div></div>
+      <div class="linha"><label for="fav-velocidade">Velocidade da fala</label><div class="valor"><input type="range" id="fav-velocidade" min="0.8" max="1.5" step="0.01"><span class="dica" id="fav-vel-txt" style="width: 40px"></span></div></div>
+    </div>
+    <div class="dica" id="fav-dica" style="margin-top: 8px"></div>
+    <div class="dialogo-pe">
+      <button type="button" class="btn perigo" id="fav-esvaziar">Esvaziar espaço</button>
+      <button type="button" class="btn" id="fav-copiar">Copiar da tela</button>
+      <span style="flex: 1"></span>
+      <button type="button" class="btn" id="fav-cancelar">Cancelar</button>
+      <button type="button" class="btn pri" id="fav-salvar">Salvar e usar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialogo" id="dlg-estilo" aria-labelledby="dlg-estilo-titulo">
+  <form method="dialog" class="dialogo-corpo">
+    <h2 id="dlg-estilo-titulo">Estilo do roteiro</h2>
+    <input class="campo largo" id="estilo-nome" maxlength="40" placeholder="Nome do estilo, ex.: Narrador de futebol" aria-label="Nome do estilo">
+    <textarea class="area" id="estilo-texto" rows="9" aria-label="Como o roteiro deve ser contado" placeholder="Explique como o narrador conta o conteúdo. Ex.:
+- Narre tudo como uma partida de futebol: os conceitos são jogadores, os erros são faltas.
+- Comece com &quot;Começa o jogo, torcida!&quot;.
+- Tom de narrador empolgado, com gritos de gol nas partes importantes.
+- Termine chamando para o segundo tempo (o próximo vídeo)."></textarea>
+    <div class="dica" style="margin-top: 6px">Isso vai para a IA que escreve o roteiro. Quanto mais concreto (como começa, o tom, comparações, como termina), melhor.</div>
+    <div class="dialogo-pe">
+      <button type="button" class="btn perigo" id="estilo-apagar">Apagar</button>
+      <span style="flex: 1"></span>
+      <button type="button" class="btn" id="estilo-cancelar">Cancelar</button>
+      <button type="button" class="btn pri" id="estilo-salvar">Salvar estilo</button>
+    </div>
+  </form>
+</dialog>
+
 <div class="aviso" id="aviso" role="status"></div>
 <audio id="audio-amostra" hidden></audio>
 <script src="app.js"></script>
