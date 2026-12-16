@@ -24,6 +24,10 @@ vozes/*
 personalidades/*
 !personalidades/LEIA.txt
 
+# Seus estilos de roteiro e favoritos (tela Novo)
+/estilos/*
+favoritos.json
+
 # Suas configurações, preferências e registro da interface
 interface.json
 interface.log

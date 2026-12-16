@@ -287,3 +287,70 @@ input[type=range] { width: 150px; accent-color: #5B3FE0; }
   .duas { grid-template-columns: minmax(0, 1fr); }
 }
 label.btn.desligado { opacity: .45; pointer-events: none; }
+
+/* favoritos (tela Novo) */
+.dica-titulo { font-weight: 500; letter-spacing: 0; margin-left: 6px; text-transform: none; }
+.favoritos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.fav {
+  position: relative; display: flex; min-height: 96px; background: var(--card); border: 2px solid transparent; border-radius: 16px;
+  transition: border-color .15s, background .15s;
+}
+.fav-usar {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left;
+  border: 0; background: transparent; border-radius: 14px; padding: 12px 14px 22px;
+}
+.fav:hover { border-color: var(--line); }
+.fav.on { border-color: #5B3FE0; background: var(--accbg); }
+.fav .fav-emoji { font-size: 22px; line-height: 1; }
+.fav strong { font-size: 14px; padding-right: 26px; }
+.fav small { font-size: 11px; color: var(--tx2); line-height: 1.4; }
+.fav .fav-marca { position: absolute; right: 12px; bottom: 10px; font-size: 10px; font-weight: 800; color: #fff; background: #5B3FE0; border-radius: 6px; padding: 1px 6px; }
+.fav .fav-editar {
+  position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--tx2);
+  display: flex; align-items: center; justify-content: center;
+}
+.fav .fav-editar:hover { background: var(--line); color: var(--tx); }
+.fav.vazio { align-items: center; padding: 12px 14px; justify-content: center; border: 2px dashed var(--line); background: transparent; color: var(--tx2); font-weight: 700; text-align: center; }
+.fav.vazio:hover { border-color: var(--acc); color: var(--acc); }
+.fav-atual { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--tx2); padding: 8px 4px 0; }
+.fav-atual b { color: var(--tx); font-weight: 700; }
+
+/* diálogos */
+.dialogo { border: 0; border-radius: 18px; padding: 0; background: var(--win); color: var(--tx); width: min(600px, 92vw); box-shadow: var(--sombra); }
+.dialogo::backdrop { background: rgba(20, 16, 40, .35); backdrop-filter: blur(3px); }
+.dialogo-corpo { padding: 20px 22px; margin: 0; }
+.dialogo h2 { font-size: 17px; margin: 0 0 14px; }
+.dialogo-pe { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+.dialogo .campo { min-width: 0; }
+.dialogo #fav-nome { width: 260px; }
+.emoji-campo { width: 48px; text-align: center; font-size: 16px; }
+
+/* roteiros: abas Texto e Imagens */
+.segmento { display: inline-flex; background: var(--seg); border-radius: 10px; padding: 3px; flex-shrink: 0; }
+.segmento button { border: 0; background: transparent; border-radius: 8px; height: 28px; padding: 0 14px; font-size: 12px; font-weight: 700; color: var(--tx2); display: inline-flex; align-items: center; gap: 6px; }
+.segmento button.on { background: var(--card2); color: var(--tx); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.selo-aba { font-size: 10px; font-weight: 800; color: #fff; background: var(--erro); border-radius: 999px; padding: 0 6px; line-height: 16px; }
+.fala .alca { cursor: grab; color: var(--tx2); width: 16px; padding-top: 6px; text-align: center; flex-shrink: 0; user-select: none; opacity: .5; }
+.fala:hover .alca { opacity: 1; }
+.fala.arrastando { opacity: .4; }
+.fala.alvo-antes { box-shadow: 0 -3px 0 0 var(--acc); }
+.fala.alvo-depois { box-shadow: 0 3px 0 0 var(--acc); }
+.fala .ouvir-fala, .fala .tag-img { border: 0; background: transparent; color: var(--tx2); height: 26px; border-radius: 7px; margin-top: 2px; flex-shrink: 0; }
+.fala .ouvir-fala { width: 26px; }
+.fala .ouvir-fala:hover { background: var(--line); color: var(--acc); }
+.fala .tag-img { font-size: 11px; font-weight: 700; padding: 0 8px; background: var(--accbg); color: var(--acc-forte); max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root.escuro .fala .tag-img { color: #CDBFFF; }
+.resumo-imagens { padding: 10px 20px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--tx2); display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.resumo-imagens b { color: var(--tx); }
+.fala-img { align-items: center; }
+.fala-img .texto-fala { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.45; color: var(--tx2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fala-img.com .texto-fala { color: var(--tx); }
+.fala-img .img { margin-top: 0; width: 140px; }
+.miniatura {
+  width: 64px; height: 64px; border-radius: 10px; flex-shrink: 0; background: var(--seg); display: flex; align-items: center; justify-content: center;
+  overflow: hidden; position: relative; font-size: 10px; color: var(--tx2); text-align: center; line-height: 1.2;
+}
+.miniatura img { width: 100%; height: 100%; object-fit: cover; }
+.miniatura .mais { position: absolute; right: 3px; bottom: 3px; background: rgba(0, 0, 0, .65); color: #fff; border-radius: 5px; padding: 0 4px; font-size: 10px; font-weight: 700; }
+.miniatura.falta { background: rgba(214, 54, 75, .1); color: var(--erro); font-weight: 700; }
+.fala-img .btn { flex-shrink: 0; }

@@ -41,19 +41,27 @@ def args_encoder(cfg: Secao) -> list[str]:
 
 
 def achar_imagem(chave: str, pasta: Path) -> Path | None:
+    """Uma imagem de recursos/imagens para a palavra-chave (sorteada se houver várias)."""
+    escolha = imagens_da_chave(chave, pasta)
+    return random.choice(escolha) if escolha else None
+
+
+def imagens_da_chave(chave: str, pasta: Path) -> list[Path]:
+    """Todas as imagens que servem para a palavra-chave, da que casa melhor para a pior."""
     chave = normalizar(chave)
     if not chave or not pasta.exists():
-        return None
-    candidatas = [p for p in pasta.iterdir() if p.suffix.lower() in EXT_IMG]
-    exatas = [p for p in candidatas if normalizar(p.stem) == chave]
+        return []
+    candidatas = sorted(p for p in pasta.iterdir() if p.suffix.lower() in EXT_IMG)
+    # "chocado.png", "chocado_2.png", "chocado 3.jpg": todas valem para "chocado" (o vídeo sorteia)
+    exatas = [p for p in candidatas if normalizar(p.stem) == chave
+              or normalizar(re.sub(r"[\s_\-]+\d+$", "", p.stem)) == chave]
     # "chocado_2.png", "gato chocado.jpg": a chave é uma das palavras do nome do arquivo
     por_palavra = [p for p in candidatas if chave in _palavras(p.stem)]
     # pedaço do nome só vale com 4+ letras (senão "ok.png" aparecia em "rocket", "a.png" em tudo)
     parciais = [p for p in candidatas
                 if min(len(chave), len(normalizar(p.stem))) >= 4
                 and (chave in normalizar(p.stem) or normalizar(p.stem) in chave)]
-    escolha = exatas or por_palavra or parciais
-    return random.choice(escolha) if escolha else None
+    return exatas or por_palavra or parciais
 
 
 def _palavras(nome: str) -> set[str]:

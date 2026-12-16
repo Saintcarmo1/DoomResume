@@ -53,7 +53,7 @@ function ir(tela) {
   document.querySelectorAll(".tela").forEach((t) => t.classList.toggle("on", t.id === `tela-${tela}`));
   document.querySelectorAll("[data-ir]").forEach((b) => b.classList.toggle("on", b.dataset.ir === tela));
   desenharTopo();
-  if (tela === "roteiros") desenharRoteiros();
+  if (tela === "roteiros") { desenharRoteiros(); carregarListaImagens(); }
   if (tela === "videos") desenharVideos();
   if (tela === "gerando") desenharTrabalho();
   if (tela === "personalidades") abrirPersonalidades();
@@ -132,7 +132,6 @@ function desenharOpcoes() {
   const modelos = s.modelos.length ? s.modelos : [op.modelo];
   if (!modelos.includes(op.modelo)) modelos.unshift(op.modelo);
   $("#modelo").innerHTML = modelos.map((m) => `<option ${m === op.modelo ? "selected" : ""}>${esc(m)}</option>`).join("");
-  pilulas($("#estilos"), s.estilos.map((e) => [e, nomeEstilo(e)]), op.estilo, (v) => { op.estilo = v; desenharOpcoes(); });
   pilulas($("#modos"), [["serie", "Série de vídeos"], ["unico", "Vídeo único"]], op.modo, (v) => { op.modo = v; desenharOpcoes(); });
   // A voz salva pode não existir mais (ou ainda não ter sido criada): fica com a primeira pronta.
   if (s.vozes.length && !s.vozes.some((v) => v.id === op.voz)) op.voz = s.vozes[0].id;
@@ -159,6 +158,7 @@ function desenharOpcoes() {
   $("#voz-troca").innerHTML = s.vozes.map((v) => `<option value="${esc(v.id)}" ${v.id === op.voz ? "selected" : ""}>${esc(v.nome)}</option>`).join("");
   desenharInfosAssets();
   desenharEstimativa();
+  desenharFavoritos();
 }
 
 // Com uma personalidade escolhida, a velocidade (e talvez a voz) vêm dela: a tela mostra isso
@@ -276,7 +276,220 @@ function escrever(soRoteiro) {
   gerar({ soRoteiro });
 }
 
+// ------------------------------------------------------------------ favoritos (tela Novo)
+// 3 espaços. Cada favorito = estilo do roteiro + personalidade + voz + velocidade. Um clique aplica tudo.
+const FAV = { lista: [null, null, null], estilos: [], editando: -1, estiloEditando: null };
+const ICONE_LAPIS = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>`;
+const fmtVel = (v) => `${Number(v).toFixed(2).replace(".", ",")}×`;
+const nomeDoEstilo = (id) => (FAV.estilos.find((e) => e.id === id) || {}).nome || nomeEstilo(id || "");
+const nomeDaVoz = (id) => ((S.sistema && S.sistema.vozes.find((v) => v.id === id)) || {}).nome || String(id || "").replace(/_/g, " ");
+const nomeDoPerfil = (id) => (todosPerfis().find((p) => p.id === id) || {}).nome || "";
+const vozExiste = (id) => !!(S.sistema && S.sistema.vozes.some((v) => v.id === id));
+
+async function carregarFavoritos() {
+  try {
+    const d = await api("/api/favoritos");
+    FAV.lista = d.favoritos;
+    FAV.estilos = d.estilos;
+  } catch (_) { return; }
+  // O estilo guardado pode ter sido apagado: fica com o do primeiro favorito.
+  if (S.op && !FAV.estilos.some((e) => e.id === S.op.estilo)) {
+    const primeiro = FAV.lista.find(Boolean);
+    S.op.estilo = primeiro ? primeiro.estilo : (FAV.estilos[0] || {}).id;
+  }
+  if (S.sistema) desenharFavoritos();
+}
+
+function resumoConfig(c) {
+  const estilo = nomeDoEstilo(c.estilo);
+  return [c.nome === estilo ? "" : estilo, c.perfil ? nomeDoPerfil(c.perfil) || c.perfil : "sem personalidade",
+    c.voz ? nomeDaVoz(c.voz) : "voz da tela", fmtVel(c.velocidade)].filter(Boolean).join(" · ");
+}
+
+function favoritoCasa(f) {
+  const op = S.op;
+  return !!f && f.estilo === op.estilo && (f.perfil || "") === (op.perfil || "")
+    && (!f.voz || !vozExiste(f.voz) || f.voz === op.voz) && Math.abs(Number(f.velocidade) - Number(op.velocidade)) < 0.001;
+}
+
+function desenharFavoritos() {
+  const box = $("#favoritos");
+  if (!box || !S.sistema) return;
+  const ativo = FAV.lista.findIndex(favoritoCasa);
+  box.innerHTML = FAV.lista.map((f, i) => f
+    ? `<div class="fav${i === ativo ? " on" : ""}">
+        <button class="fav-usar" data-usar-fav="${i}" title="Usar este favorito">
+          <span class="fav-emoji" aria-hidden="true">${esc(f.emoji || "⭐")}</span><strong>${esc(f.nome)}</strong><small>${esc(resumoConfig(f))}</small></button>
+        ${i === ativo ? `<span class="fav-marca">EM USO</span>` : ""}
+        <button class="fav-editar" data-editar-fav="${i}" aria-label="Editar o favorito ${esc(f.nome)}" title="Editar">${ICONE_LAPIS}</button></div>`
+    : `<button class="fav vazio" data-editar-fav="${i}">+ Guardar a configuração atual aqui</button>`).join("");
+  box.querySelectorAll("[data-usar-fav]").forEach((b) => (b.onclick = () => usarFavorito(+b.dataset.usarFav)));
+  box.querySelectorAll("[data-editar-fav]").forEach((b) => (b.onclick = () => abrirFavorito(+b.dataset.editarFav)));
+  const atual = $("#fav-atual");
+  if (ativo >= 0) {
+    atual.innerHTML = `<span>Agora: <b>${esc(resumoConfig({ ...S.op, nome: "" }))}</b></span>`;
+  } else {
+    const livre = FAV.lista.findIndex((f) => !f);
+    atual.innerHTML = `<span>Agora: <b>${esc(resumoConfig({ ...S.op, nome: "" }))}</b> (não está nos favoritos)</span>
+      <button class="btn peq" id="fav-guardar">${livre >= 0 ? "Guardar num espaço livre" : "Guardar num favorito…"}</button>`;
+    $("#fav-guardar").onclick = () => abrirFavorito(livre >= 0 ? livre : 0, true);
+  }
+}
+
+function usarFavorito(i) {
+  const f = FAV.lista[i];
+  if (!f) return;
+  const op = S.op;
+  op.estilo = f.estilo;
+  op.velocidade = Number(f.velocidade);
+  op.perfil = f.perfil && todosPerfis().some((p) => p.id === f.perfil) ? f.perfil : "";
+  if (f.voz && vozExiste(f.voz)) op.voz = f.voz;
+  enviarJSON("/api/preferencias", "POST", { estilo: op.estilo, perfil: op.perfil, velocidade: op.velocidade, voz: op.voz }).catch(() => {});
+  desenharOpcoes();
+  const avisos = [];
+  if (f.perfil && !op.perfil) avisos.push(`a personalidade "${f.perfil}" não existe mais`);
+  if (f.voz && !vozExiste(f.voz)) avisos.push(`a voz "${f.voz}" ainda não foi criada`);
+  aviso(avisos.length ? `Favorito "${f.nome}" em uso, mas ${avisos.join(" e ")}.` : `Favorito "${f.nome}" em uso.`, avisos.length > 0);
+}
+
+function configDaTela() {
+  const op = S.op, perfil = nomeDoPerfil(op.perfil);
+  return { nome: nomeDoEstilo(op.estilo) + (perfil ? ` + ${perfil}` : ""), emoji: "⭐", estilo: op.estilo,
+    perfil: op.perfil || "", voz: op.voz || "", velocidade: Number(op.velocidade) };
+}
+
+function preencherFavorito(f) {
+  $("#fav-emoji").value = f.emoji || "⭐";
+  $("#fav-nome").value = f.nome || "";
+  desenharSelectEstilos(f.estilo);
+  $("#fav-perfil").innerHTML = `<option value="">Nenhuma (só o estilo)</option>` + todosPerfis().map((p) =>
+    `<option value="${esc(p.id)}" ${p.id === f.perfil ? "selected" : ""}>${esc((p.emoji ? p.emoji + " " : "") + p.nome)}</option>`).join("");
+  const vozes = (S.sistema && S.sistema.vozes) || [];
+  $("#fav-voz").innerHTML = `<option value="">A voz escolhida na tela</option>` + vozes.map((v) =>
+    `<option value="${esc(v.id)}" ${v.id === f.voz ? "selected" : ""}>${esc(v.nome)}</option>`).join("")
+    + (f.voz && !vozes.some((v) => v.id === f.voz) ? `<option value="${esc(f.voz)}" selected>${esc(f.voz)} (ainda não criada)</option>` : "");
+  $("#fav-velocidade").value = f.velocidade;
+  $("#fav-vel-txt").textContent = fmtVel(f.velocidade);
+  dicaEstilo();
+}
+
+function desenharSelectEstilos(selecionado) {
+  const rot = { meu: " (meu)", editado: " (editado)" };
+  $("#fav-estilo").innerHTML = FAV.estilos.map((e) =>
+    `<option value="${esc(e.id)}" ${e.id === selecionado ? "selected" : ""}>${esc(e.nome + (rot[e.origem] || ""))}</option>`).join("");
+}
+
+function dicaEstilo() {
+  const e = FAV.estilos.find((x) => x.id === $("#fav-estilo").value);
+  const texto = e ? e.texto.replace(/^\s*#.*\n/, "").replace(/\s+/g, " ").trim() : "";
+  $("#fav-dica").textContent = texto ? `Estilo: ${texto.slice(0, 220)}${texto.length > 220 ? "…" : ""}` : "";
+}
+
+function abrirFavorito(i, daTela = false) {
+  FAV.editando = i;
+  const f = FAV.lista[i];
+  $("#dlg-fav-titulo").textContent = f ? (daTela ? `Trocar "${f.nome}" pela configuração atual` : `Editar favorito ${i + 1}`) : `Novo favorito (espaço ${i + 1})`;
+  preencherFavorito(!f || daTela ? configDaTela() : f);
+  $("#fav-esvaziar").hidden = !f;
+  $("#dlg-fav").showModal();
+  $("#fav-nome").focus();
+}
+
+async function salvarFavoritos(lista) {
+  const r = await enviarJSON("/api/favoritos", "PUT", { favoritos: lista });
+  FAV.lista = r.favoritos;
+}
+
+async function abrirEstilo(id) {
+  const e = id ? FAV.estilos.find((x) => x.id === id) : null;
+  FAV.estiloEditando = e;
+  $("#dlg-estilo-titulo").textContent = e ? `Editar o estilo "${e.nome}"` : "Novo estilo de roteiro";
+  $("#estilo-nome").value = e ? e.nome : "";
+  $("#estilo-nome").disabled = !!(e && e.origem !== "meu"); // os de fábrica mantêm o nome
+  $("#estilo-texto").value = e ? e.texto.replace(/^\s*#.*\n/, "") : "";
+  const apagar = $("#estilo-apagar");
+  apagar.hidden = !e || e.origem === "fabrica";
+  apagar.textContent = e && e.origem === "editado" ? "Voltar ao original" : "Apagar";
+  $("#dlg-estilo").showModal();
+  (e ? $("#estilo-texto") : $("#estilo-nome")).focus();
+}
+
+function ligarFavoritos() {
+  $("#fav-velocidade").oninput = (e) => ($("#fav-vel-txt").textContent = fmtVel(e.target.value));
+  $("#fav-estilo").onchange = dicaEstilo;
+  $("#fav-cancelar").onclick = () => $("#dlg-fav").close();
+  $("#fav-copiar").onclick = () => { const nome = $("#fav-nome").value, emoji = $("#fav-emoji").value; preencherFavorito({ ...configDaTela(), nome, emoji }); };
+  $("#fav-salvar").onclick = async () => {
+    const nome = $("#fav-nome").value.trim();
+    if (!nome) { $("#fav-nome").focus(); return aviso("Dê um nome ao favorito.", true); }
+    const lista = [...FAV.lista];
+    lista[FAV.editando] = { nome, emoji: $("#fav-emoji").value.trim() || "⭐", estilo: $("#fav-estilo").value,
+      perfil: $("#fav-perfil").value, voz: $("#fav-voz").value, velocidade: Number($("#fav-velocidade").value) };
+    try {
+      await salvarFavoritos(lista);
+      $("#dlg-fav").close();
+      usarFavorito(FAV.editando);
+    } catch (e) { aviso(e.message, true); }
+  };
+  $("#fav-esvaziar").onclick = async () => {
+    const f = FAV.lista[FAV.editando];
+    if (!f || !confirm(`Esvaziar o favorito "${f.nome}"? O estilo e a personalidade dele continuam existindo.`)) return;
+    const lista = [...FAV.lista];
+    lista[FAV.editando] = null;
+    try { await salvarFavoritos(lista); $("#dlg-fav").close(); desenharFavoritos(); } catch (e) { aviso(e.message, true); }
+  };
+  $("#fav-estilo-editar").onclick = () => abrirEstilo($("#fav-estilo").value);
+  $("#fav-estilo-novo").onclick = () => abrirEstilo(null);
+
+  $("#estilo-cancelar").onclick = () => $("#dlg-estilo").close();
+  $("#estilo-salvar").onclick = async () => {
+    const e = FAV.estiloEditando;
+    try {
+      const salvo = await enviarJSON("/api/estilos", "PUT", { id: e ? e.id : "", nome: $("#estilo-nome").value, texto: $("#estilo-texto").value });
+      await carregarFavoritos();
+      desenharSelectEstilos(salvo.id);
+      dicaEstilo();
+      $("#dlg-estilo").close();
+      aviso(`Estilo "${salvo.nome}" salvo.`);
+    } catch (err) { aviso(err.message, true); }
+  };
+  $("#estilo-apagar").onclick = async () => {
+    const e = FAV.estiloEditando;
+    if (!e) return;
+    const msg = e.origem === "editado" ? `Desfazer suas mudanças no estilo "${e.nome}" e voltar ao original?` : `Apagar o estilo "${e.nome}"?`;
+    if (!confirm(msg)) return;
+    try {
+      await api(`/api/estilos/${encodeURIComponent(e.id)}`, { method: "DELETE" });
+      await carregarFavoritos();
+      desenharSelectEstilos(e.origem === "editado" ? e.id : (FAV.estilos[0] || {}).id);
+      dicaEstilo();
+      $("#dlg-estilo").close();
+    } catch (err) { aviso(err.message, true); }
+  };
+}
+
+// Toca uma frase com a voz que o vídeo vai usar (com personalidade: a voz, a emoção e o ritmo dela).
+async function tocarAmostra(texto = null, botao = null) {
+  if (botao) botao.disabled = true;
+  aviso("Gerando a amostra… na primeira vez pode levar 1 minuto.");
+  try {
+    const p = perfilAtivo(), c = p ? await compilarPerfilAtivo() : null;
+    const r = await enviarJSON("/api/voz/amostra", "POST", {
+      voz: (p && p.voz) || S.op.voz, velocidade: (c && c.velocidade) || S.op.velocidade, emocao: (c && c.emocao) || null,
+      texto: texto && texto.trim() ? texto.trim() : null,
+    });
+    const audio = $("#audio-amostra");
+    audio.src = URL.createObjectURL(await r.blob());
+    audio.play();
+  } catch (e) { aviso(e.message, true); }
+  if (botao) botao.disabled = false;
+}
+
 // ------------------------------------------------------------------ roteiros
+// Duas abas sobre o mesmo rascunho do episódio: Texto (as falas) e Imagens (a palavra-chave de cada fala).
+const R = { aba: "texto", ep: null, projeto: null, rascunho: null, achadas: {}, timerAchar: null, arrastando: null, enviarPara: null };
+const ICONE_PLAY = `<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>`;
+
 function desenharRoteiros() {
   const lista = S.info ? S.info.lista.filter((e) => e.roteiro) : [];
   $("#roteiros-vazio").hidden = lista.length > 0;
@@ -287,38 +500,196 @@ function desenharRoteiros() {
     `<button class="ep${e.numero === S.ep ? " on" : ""}" data-ep="${e.numero}"><small>Parte ${e.numero}${e.duracao ? " · " + fmtDur(e.duracao) : ""}${e.video ? " · vídeo pronto" : ""}</small><span>${esc(e.titulo)}</span></button>`).join("");
   $("#lista-eps").querySelectorAll(".ep").forEach((b) => (b.onclick = async () => { await salvarAgora(); S.ep = +b.dataset.ep; desenharRoteiros(); }));
   const ep = lista.find((e) => e.numero === S.ep);
+  // O rascunho vem do disco, a não ser que ainda tenha alteração esperando para ser salva.
+  if (!timerSalvar || R.ep !== ep.numero || R.projeto !== S.projeto) {
+    R.rascunho = { titulo: ep.roteiro.titulo, falas: ep.roteiro.falas.map((f) => ({ texto: f.texto, imagem: f.imagem || "" })) };
+    R.ep = ep.numero;
+    R.projeto = S.projeto;
+  }
   $("#ep-parte").textContent = `Parte ${ep.numero} de ${S.info.lista.length}`;
-  $("#ep-titulo").value = ep.roteiro.titulo;
-  $("#falas").innerHTML = ep.roteiro.falas.map((f, i) => linhaFala(f, i)).join("") +
-    `<button class="btn peq" id="mais-fala" style="align-self: flex-start; border-style: dashed">+ Adicionar fala</button>`;
-  ligarFalas();
+  $("#ep-titulo").value = R.rascunho.titulo;
   $("#gerar-videos").textContent = lista.length > 1 ? `Gerar os ${lista.length} vídeos` : "Gerar vídeo";
+  desenharFalas();
 }
 
-function linhaFala(f, i) {
-  return `<div class="fala"><span class="num">${i + 1}</span>
-    <textarea rows="1" aria-label="Fala ${i + 1}">${esc(f.texto)}</textarea>
-    <input class="img" value="${esc(f.imagem || "")}" placeholder="imagem" aria-label="Imagem da fala ${i + 1}" title="Palavra-chave da imagem (nome do arquivo em recursos/imagens)">
+function desenharFalas() {
+  document.querySelectorAll("[data-aba]").forEach((b) => { b.classList.toggle("on", b.dataset.aba === R.aba); b.setAttribute("aria-selected", String(b.dataset.aba === R.aba)); });
+  const falas = R.rascunho.falas;
+  if (R.aba === "texto") {
+    $("#resumo-imagens").hidden = true;
+    $("#falas").innerHTML = falas.map(linhaTexto).join("") +
+      `<button class="btn peq" id="mais-fala" style="align-self: flex-start; border-style: dashed">+ Adicionar fala</button>`;
+    ligarTexto();
+  } else {
+    $("#resumo-imagens").hidden = false;
+    $("#falas").innerHTML = falas.map(linhaImagem).join("") || `<div class="dica">Esse roteiro ainda não tem falas.</div>`;
+    ligarImagens();
+  }
+  buscarImagens();
+}
+
+// ---- aba Texto
+function linhaTexto(f, i) {
+  return `<div class="fala" data-i="${i}"><span class="alca" title="Arraste para mudar a ordem (ou Alt + setas)" aria-hidden="true">⠿</span>
+    <span class="num">${i + 1}</span>
+    <textarea rows="1" aria-label="Fala ${i + 1}" placeholder="Escreva a fala…">${esc(f.texto)}</textarea>
+    ${f.imagem ? `<button class="tag-img" data-ver-img title="Imagem desta fala: veja e troque na aba Imagens">🖼 ${esc(f.imagem)}</button>` : ""}
+    <button class="ouvir-fala" aria-label="Ouvir a fala ${i + 1}" title="Ouvir esta fala com a voz escolhida">${ICONE_PLAY}</button>
     <button class="tirar" aria-label="Apagar fala ${i + 1}" title="Apagar fala">✕</button></div>`;
 }
 
 function ajustarAltura(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }
 
-function ligarFalas() {
-  document.querySelectorAll(".fala textarea").forEach((t) => { ajustarAltura(t); t.oninput = () => { ajustarAltura(t); agendarSalvar(); }; });
-  document.querySelectorAll(".fala .img").forEach((i) => (i.oninput = agendarSalvar));
-  document.querySelectorAll(".fala .tirar").forEach((b) => (b.onclick = () => { b.closest(".fala").remove(); renumerar(); agendarSalvar(); }));
+function moverFala(de, para) {
+  const falas = R.rascunho.falas;
+  if (de === para || para < 0 || para >= falas.length) return false;
+  falas.splice(para, 0, falas.splice(de, 1)[0]);
+  agendarSalvar();
+  desenharFalas();
+  return true;
+}
+
+function ligarTexto() {
+  document.querySelectorAll("#falas .fala").forEach((d) => {
+    const i = +d.dataset.i, t = d.querySelector("textarea");
+    ajustarAltura(t);
+    t.oninput = () => { R.rascunho.falas[i].texto = t.value; ajustarAltura(t); agendarSalvar(); };
+    t.onkeydown = (e) => {
+      if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+      e.preventDefault();
+      const para = i + (e.key === "ArrowUp" ? -1 : 1);
+      if (moverFala(i, para)) document.querySelectorAll("#falas textarea")[para].focus();
+    };
+    d.querySelector(".tirar").onclick = () => { R.rascunho.falas.splice(i, 1); agendarSalvar(); desenharFalas(); };
+    d.querySelector(".ouvir-fala").onclick = (e) => tocarAmostra(R.rascunho.falas[i].texto, e.currentTarget);
+    const tag = d.querySelector("[data-ver-img]");
+    if (tag) tag.onclick = () => { R.aba = "imagens"; desenharFalas(); };
+    // arrastar pela alça
+    const alca = d.querySelector(".alca");
+    alca.onmousedown = () => (d.draggable = true);
+    d.ondragstart = (e) => { R.arrastando = i; d.classList.add("arrastando"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(i)); };
+    d.ondragend = () => { d.draggable = false; d.classList.remove("arrastando"); R.arrastando = null; limparAlvos(); };
+    d.ondragover = (e) => {
+      if (R.arrastando === null) return;
+      e.preventDefault();
+      e.stopPropagation(); // não deixa a janela achar que é um arquivo sendo solto
+      const r = d.getBoundingClientRect(), antes = e.clientY < r.top + r.height / 2;
+      limparAlvos();
+      d.classList.add(antes ? "alvo-antes" : "alvo-depois");
+    };
+    d.ondrop = (e) => {
+      if (R.arrastando === null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const de = R.arrastando, antes = d.classList.contains("alvo-antes");
+      let para = i + (antes ? 0 : 1);
+      if (de < para) para -= 1;
+      limparAlvos();
+      moverFala(de, para);
+    };
+  });
   $("#mais-fala").onclick = () => {
-    const n = document.querySelectorAll(".fala").length;
-    $("#mais-fala").insertAdjacentHTML("beforebegin", linhaFala({ texto: "", imagem: "" }, n));
-    ligarFalas();
-    const ts = document.querySelectorAll(".fala textarea");
+    R.rascunho.falas.push({ texto: "", imagem: "" });
+    desenharFalas();
+    const ts = document.querySelectorAll("#falas textarea");
     ts[ts.length - 1].focus();
   };
 }
 
-function renumerar() { document.querySelectorAll(".fala .num").forEach((s, i) => (s.textContent = i + 1)); }
+function limparAlvos() { document.querySelectorAll(".alvo-antes, .alvo-depois").forEach((x) => x.classList.remove("alvo-antes", "alvo-depois")); }
 
+// ---- aba Imagens
+const chaveImg = (t) => String(t || "").trim().toLowerCase();
+
+function linhaImagem(f, i) {
+  return `<div class="fala fala-img${f.imagem ? " com" : ""}" data-i="${i}"><span class="num">${i + 1}</span>
+    <div class="texto-fala" title="${esc(f.texto)}">${esc(f.texto) || "<i>(fala vazia)</i>"}</div>
+    <input class="img" list="lista-imagens" value="${esc(f.imagem)}" placeholder="sem imagem" aria-label="Palavra-chave da imagem da fala ${i + 1}" title="Palavra-chave: o nome do arquivo em recursos/imagens (ex.: chocado)">
+    <div class="miniatura" data-mini>${miniatura(f.imagem)}</div>
+    <button class="btn peq" data-enviar style="visibility: ${f.imagem ? "visible" : "hidden"}">${rotuloEnviar(f.imagem)}</button></div>`;
+}
+
+function miniatura(chave) {
+  chave = chaveImg(chave);
+  if (!chave) return "—";
+  const achadas = R.achadas[chave];
+  if (!achadas) return "…";
+  if (!achadas.length) return "não encontrada";
+  return `<img src="${esc(achadas[0])}" alt="">` + (achadas.length > 1 ? `<span class="mais" title="O vídeo sorteia entre ${achadas.length} imagens">+${achadas.length - 1}</span>` : "");
+}
+
+function rotuloEnviar(chave) {
+  const a = R.achadas[chaveImg(chave)];
+  return a && a.length ? "+ Outra imagem" : "Escolher imagem…";
+}
+
+function atualizarLinhaImagem(d) {
+  const f = R.rascunho.falas[+d.dataset.i], chave = chaveImg(f.imagem), a = R.achadas[chave];
+  d.classList.toggle("com", !!chave);
+  const mini = d.querySelector("[data-mini]");
+  mini.innerHTML = miniatura(chave);
+  mini.classList.toggle("falta", !!(chave && a && !a.length));
+  const b = d.querySelector("[data-enviar]");
+  b.style.visibility = chave ? "visible" : "hidden";
+  b.textContent = rotuloEnviar(chave);
+}
+
+function ligarImagens() {
+  document.querySelectorAll("#falas .fala-img").forEach((d) => {
+    const i = +d.dataset.i, inp = d.querySelector(".img");
+    inp.oninput = () => {
+      R.rascunho.falas[i].imagem = inp.value;
+      agendarSalvar();
+      atualizarLinhaImagem(d);
+      clearTimeout(R.timerAchar);
+      R.timerAchar = setTimeout(buscarImagens, 350);
+    };
+    d.querySelector("[data-enviar]").onclick = () => { R.enviarPara = i; $("#arquivo-imagem").click(); };
+    atualizarLinhaImagem(d);
+  });
+}
+
+async function buscarImagens() {
+  if (!R.rascunho) return;
+  const chaves = [...new Set(R.rascunho.falas.map((f) => chaveImg(f.imagem)).filter(Boolean))];
+  const faltam = chaves.filter((c) => !(c in R.achadas));
+  if (faltam.length) {
+    try { Object.assign(R.achadas, await enviarJSON("/api/imagens/achar", "POST", { chaves: faltam })); } catch (_) { return; }
+  }
+  document.querySelectorAll("#falas .fala-img").forEach(atualizarLinhaImagem);
+  const falas = R.rascunho.falas, com = falas.filter((f) => chaveImg(f.imagem));
+  const sem = com.filter((f) => (R.achadas[chaveImg(f.imagem)] || [1]).length === 0).length;
+  const selo = $("#selo-imagens");
+  selo.hidden = !sem;
+  selo.textContent = sem;
+  selo.title = `${sem} imagem${sem > 1 ? "s" : ""} não encontrada${sem > 1 ? "s" : ""}`;
+  $("#resumo-imagens").innerHTML = `<span><b>${com.length}</b> de ${falas.length} falas com imagem</span>`
+    + (sem ? `<span class="dica alerta"><b style="color: inherit">${sem}</b> sem arquivo em recursos/imagens: escolha uma imagem ou troque a palavra</span>` : "")
+    + `<span>Uma imagem a cada 3 falas costuma ficar bom. A imagem aparece por até 2,5 s no começo da fala.</span>`;
+}
+
+async function carregarListaImagens() {
+  try {
+    const d = await api("/api/imagens");
+    const nomes = [...new Set(d.imagens.map((x) => x.nome.replace(/\.[^.]+$/, "").replace(/_\d+$/, "").toLowerCase()))];
+    $("#lista-imagens").innerHTML = nomes.map((n) => `<option value="${esc(n)}">`).join("");
+  } catch (_) { /* sem pasta de imagens ainda */ }
+}
+
+async function enviarImagem(arq) {
+  const i = R.enviarPara;
+  if (!arq || i === null || !R.rascunho.falas[i]) return;
+  const chave = chaveImg(R.rascunho.falas[i].imagem);
+  try {
+    await api("/api/imagens", { method: "POST", body: arq, headers: { "X-Chave": encodeURIComponent(chave), "X-Arquivo": encodeURIComponent(arq.name) } });
+    delete R.achadas[chave];
+    aviso(`Imagem guardada em recursos/imagens para "${chave}".`);
+    await buscarImagens();
+    carregarListaImagens();
+  } catch (e) { aviso(e.message, true); }
+}
+
+// ---- salvar
 let timerSalvar = null;
 function agendarSalvar() {
   $("#salvo").textContent = "Salvando…";
@@ -330,16 +701,16 @@ async function salvarAgora() {
   if (!timerSalvar) return;
   clearTimeout(timerSalvar);
   timerSalvar = null;
-  const falas = [...document.querySelectorAll(".fala")].map((d) => ({ texto: d.querySelector("textarea").value, imagem: d.querySelector(".img").value }))
-    .filter((f) => f.texto.trim());
-  const titulo = $("#ep-titulo").value;
-  const ep = S.info.lista.find((e) => e.numero === S.ep);
+  const falas = R.rascunho.falas.map((f) => ({ texto: f.texto, imagem: chaveImg(f.imagem) })).filter((f) => f.texto.trim());
+  const titulo = R.rascunho.titulo;
+  const ep = S.info && S.info.lista.find((e) => e.numero === R.ep);
+  if (!ep || R.projeto !== S.projeto) return;
   try {
-    await enviarJSON(`/api/projetos/${encodeURIComponent(S.projeto)}/roteiros/${S.ep}`, "PUT", { titulo, falas });
+    await enviarJSON(`/api/projetos/${encodeURIComponent(R.projeto)}/roteiros/${R.ep}`, "PUT", { titulo, falas });
     ep.roteiro.titulo = ep.titulo = titulo;
     ep.roteiro.falas = falas;
     $("#salvo").textContent = "Salvo. A narração e o vídeo dessa parte vão ser refeitos.";
-    const botao = document.querySelector(`.ep[data-ep="${S.ep}"] span`);
+    const botao = document.querySelector(`.ep[data-ep="${R.ep}"] span`);
     if (botao) botao.textContent = titulo;
   } catch (e) {
     $("#salvo").textContent = "Não consegui salvar.";
@@ -494,30 +865,18 @@ function ligar() {
   $("#mais").onclick = () => { S.op.episodios = Math.min(12, (parseInt(S.op.episodios, 10) || 0) + 1); desenharOpcoes(); };
   $("#velocidade").oninput = (e) => { S.op.velocidade = parseFloat(e.target.value); $("#vel-txt").textContent = `${S.op.velocidade.toFixed(2).replace(".", ",")}×`; };
   $("#musica").onclick = () => { S.op.musica = !S.op.musica; desenharOpcoes(); };
-  $("#ouvir").onclick = async () => {
-    const b = $("#ouvir");
-    b.disabled = true;
-    aviso("Gerando a amostra… na primeira vez pode levar 1 minuto.");
-    try {
-      // Igual ao vídeo: com personalidade, usa a voz, a emoção e o ritmo dela.
-      const p = perfilAtivo(), c = p ? await compilarPerfilAtivo() : null;
-      const r = await enviarJSON("/api/voz/amostra", "POST", {
-        voz: (p && p.voz) || S.op.voz, velocidade: (c && c.velocidade) || S.op.velocidade, emocao: (c && c.emocao) || null,
-      });
-      const audio = $("#audio-amostra");
-      audio.src = URL.createObjectURL(await r.blob());
-      audio.play();
-    } catch (e) { aviso(e.message, true); }
-    b.disabled = false;
-  };
+  $("#ouvir").onclick = (e) => tocarAmostra(null, e.currentTarget);
   $("#instrucoes").oninput = (e) => (S.op.instrucoes = e.target.value);
-  $("#perfil").onchange = (e) => { S.op.perfil = e.target.value; desenharVelocidade(); };
+  $("#perfil").onchange = (e) => { S.op.perfil = e.target.value; desenharVelocidade(); desenharFavoritos(); };
+  ligarFavoritos();
   ligarPersonalidades();
   ligarVozes();
   $("#escrever").onclick = () => escrever(true);
   $("#gerar-direto").onclick = () => escrever(false);
 
-  $("#ep-titulo").oninput = agendarSalvar;
+  $("#ep-titulo").oninput = (e) => { if (R.rascunho) R.rascunho.titulo = e.target.value; agendarSalvar(); };
+  document.querySelectorAll("[data-aba]").forEach((b) => (b.onclick = () => { R.aba = b.dataset.aba; if (R.rascunho) desenharFalas(); }));
+  $("#arquivo-imagem").onchange = (e) => { enviarImagem(e.target.files[0]); e.target.value = ""; };
   $("#gerar-videos").onclick = async () => { await salvarAgora(); gerar(); };
   $("#reescrever").onclick = () => {
     if (confirm("Isso joga fora todos os roteiros deste material, inclusive suas edições, e escreve de novo. Continuar?")) gerar({ soRoteiro: true, refazer: "roteiro" });
@@ -533,7 +892,7 @@ function ligar() {
 async function iniciar() {
   ligar();
   await carregarSistema(true);
-  if (S.sistema) await carregarPersonalidades();
+  if (S.sistema) { await carregarPersonalidades(); await carregarFavoritos(); }
   if (!S.sistema) {
     setTimeout(iniciar, 2000);
     return;
@@ -639,7 +998,7 @@ function desenharSelectPerfil() {
   sel.closest(".linha").hidden = !perfis.length;
   sel.innerHTML = `<option value="">Nenhuma (só o estilo)</option>` + perfis.map((p) =>
     `<option value="${esc(p.id)}" ${p.id === S.op.perfil ? "selected" : ""}>${esc((p.emoji ? p.emoji + " " : "") + p.nome)}</option>`).join("");
-  if (S.sistema) desenharVelocidade();
+  if (S.sistema) { desenharVelocidade(); desenharFavoritos(); }
 }
 
 function emocoes() {
