@@ -25,6 +25,7 @@ Unicode true
 !include "LogicLib.nsh"
 !include "WordFunc.nsh"
 !include "Sections.nsh"
+!include "x64.nsh"
 
 Name "DoomResume ${VERSAO}"
 VIProductVersion "${VERSAO}.0"
@@ -112,9 +113,17 @@ Function .onInit
   StrCpy $GpuNome ""
   StrCpy $GpuMb "0"
   StrCpy $Recomendado "12"
-  nsExec::ExecToStack 'nvidia-smi --query-gpu=name,memory.total --format=csv,noheader,nounits'
+  ; O setup é um programa de 32 bits: sem isto o Windows troca o System32 pelo SysWOW64, onde não
+  ; existe o nvidia-smi, e a placa não era encontrada.
+  ${DisableX64FSRedirection}
+  StrCpy $3 "$SYSDIR\nvidia-smi.exe"
+  ${IfNot} ${FileExists} $3
+    StrCpy $3 "$PROGRAMFILES64\NVIDIA Corporation\NVSMI\nvidia-smi.exe"
+  ${EndIf}
+  nsExec::ExecToStack '"$3" --query-gpu=name,memory.total --format=csv,noheader,nounits'
   Pop $0
   Pop $1
+  ${EnableX64FSRedirection}
   ${If} $0 == "0"
     ${WordFind} "$1" "$\n" "+1" $1            ; só a primeira placa
     ${WordFind} "$1" ", " "+1" $GpuNome
@@ -163,7 +172,7 @@ Function PaginaPlaca
   Pop $R_24
   ${NSD_CreateRadioButton} 0 108u 100% 12u "Personalizado: eu escolho o modelo de IA e o tamanho da voz"
   Pop $R_pers
-  ${NSD_CreateLabel} 0 126u 100% 20u "Dá para trocar depois em Opções avançadas > Placa de vídeo. As legendas usam o Whisper no processador em todos os perfis."
+  ${NSD_CreateLabel} 0 124u 100% 12u "Dá para trocar depois em Opções avançadas > Placa de vídeo."
   Pop $0
   ${Select} $Perfil
     ${Case} "3"
@@ -260,17 +269,21 @@ FunctionEnd
 ; ---------------------------------------------------------------- instalação
 Section "-DoomResume" SecPrograma
   SectionIn RO
+  ; Python com torch e bibliotecas (~6 GB), modelos de voz (~9 GB) e do Whisper (~2 GB)
+  AddSize 17825792
   StrCpy $FlagModelo "-SemModelo"
   StrCpy $FlagArea "-SemAtalhoArea"
   SetOutPath "$INSTDIR"
   DetailPrint "Copiando o DoomResume ${VERSAO}..."
   File /r "${FONTE}\arquivos\*.*"
+  RMDir /r "$INSTDIR\.github"   ; versões antigas do setup copiavam essa pasta (só serve no GitHub)
   SetOutPath "$INSTDIR\recursos"
   File "${FONTE}\doomresume.bundle"
   WriteRegStr HKCU "Software\DoomResume" "Pasta" "$INSTDIR"
 SectionEnd
 
 Section "Baixar o modelo de IA do perfil" SecModelo
+  AddSize 8388608   ; o do perfil de 12 GB (de 4 a 17 GB, conforme a placa)
   StrCpy $FlagModelo ""
 SectionEnd
 
@@ -288,8 +301,12 @@ Section "-Instalar" SecFim
     ${EndIf}
   ${EndIf}
   DetailPrint "Instalando Python, Git, FFmpeg, Ollama, bibliotecas e o modelo do perfil."
-  DetailPrint "O andamento aparece na janela azul. Pode levar de 10 a 40 minutos, conforme a internet."
-  ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\recursos\app\instalador\instalar.ps1" -SemAbrir $FlagModelo $FlagArea -Placa "$Perfil" $1 -Bundle "$INSTDIR\recursos\doomresume.bundle" -Commit "${COMMIT}" -PythonProprio' $0
+  DetailPrint "O andamento aparece aqui embaixo. Pode levar de 10 a 40 minutos, conforme a internet."
+  ; sem janela preta: o PowerShell (o de 64 bits) roda escondido e cada linha aparece neste quadro
+  ${DisableX64FSRedirection}
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\recursos\app\instalador\instalar.ps1" -SemAbrir -SemJanela $FlagModelo $FlagArea -Placa "$Perfil" $1 -Bundle "$INSTDIR\recursos\doomresume.bundle" -Commit "${COMMIT}" -PythonProprio'
+  Pop $0
+  ${EnableX64FSRedirection}
   ${If} $0 != "0"
     MessageBox MB_ICONEXCLAMATION "Alguma parte da instalação deu erro. O registro está em:$\r$\n$INSTDIR\recursos\instalador.log$\r$\n$\r$\nDá para rodar este instalador de novo: o que já foi instalado é pulado."
   ${EndIf}

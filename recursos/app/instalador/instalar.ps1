@@ -14,11 +14,14 @@ param(
     [switch]$DesignCpu,     # personalizado: criar vozes no processador
     [string]$Bundle = "",   # DoomResume-Setup: histórico git que veio junto, para o botão Atualizar
     [string]$Commit = "",   # DoomResume-Setup: versão que foi instalada
-    [switch]$PythonProprio  # DoomResume-Setup: Python e bibliotecas dentro da pasta (recursos\python)
+    [switch]$PythonProprio, # DoomResume-Setup: Python e bibliotecas dentro da pasta (recursos\python)
+    [switch]$SemJanela      # DoomResume-Setup: roda escondido; o andamento aparece no próprio instalador
 )
 $ErrorActionPreference = "Continue"
 $Host.UI.RawUI.WindowTitle = "DoomResume - instalador"
-try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
+# escondido, o setup lê a saída no código de página do Windows; na janela azul, UTF-8
+try { [Console]::OutputEncoding = $(if ($SemJanela) { [Text.Encoding]::Default } else { [Text.Encoding]::UTF8 }) } catch {}
+function Pausar($msg) { if (-not $SemJanela) { Read-Host $msg | Out-Null } }
 
 $App = Split-Path -Parent $PSScriptRoot            # recursos\app
 $Recursos = Split-Path -Parent $App                # recursos
@@ -45,15 +48,17 @@ function AtualizarPath {
 }
 function Tem($cmd) { [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 
-function Winget($id, $nome, $local = "") {
+# Não pode se chamar "Winget": o PowerShell não diferencia maiúsculas e o "winget install" daqui de dentro
+# chamaria esta mesma função sem parar. Por isso o nome é outro e o winget é chamado como winget.exe.
+function InstalarPrograma($id, $nome, $local = "") {
     Log "  Instalando $nome (pode demorar alguns minutos)..."
     $onde = @()
     if ($local) { $onde = @("--location", $local) }
-    winget install --id $id -e --silent --accept-package-agreements --accept-source-agreements --scope user @onde 2>&1 |
+    winget.exe install --id $id -e --silent --accept-package-agreements --accept-source-agreements --scope user @onde 2>&1 |
         ForEach-Object { Add-Content -Path $Registro -Value $_ -Encoding UTF8 }
     if ($LASTEXITCODE -ne 0) {
         # alguns pacotes não têm instalação "só para o usuário": tenta a normal (o Windows pode pedir confirmação)
-        winget install --id $id -e --silent --accept-package-agreements --accept-source-agreements @onde 2>&1 |
+        winget.exe install --id $id -e --silent --accept-package-agreements --accept-source-agreements @onde 2>&1 |
             ForEach-Object { Add-Content -Path $Registro -Value $_ -Encoding UTF8 }
     }
     AtualizarPath
@@ -103,10 +108,10 @@ Log "Não feche esta janela. No fim o DoomResume abre sozinho."
 
 # 1. winget (vem com o Windows 10/11 atualizado, no "Instalador de Aplicativo")
 Passo 1 "Conferindo o instalador de programas do Windows (winget)"
-if (-not (Tem "winget")) {
+if (-not (Tem "winget.exe")) {
     Log "  O winget não está neste PC. Vou abrir a Microsoft Store: instale o 'Instalador de Aplicativo' e rode este instalador de novo." "Red"
     Start-Process "ms-windows-store://pdp/?productid=9NBLGGH4NNS1"
-    Read-Host "Aperte Enter para fechar"
+    Pausar "Aperte Enter para fechar"
     exit 1
 }
 Log "  OK"
@@ -114,17 +119,17 @@ Log "  OK"
 # 2. Programas
 Passo 2 "Python, Git, FFmpeg e Ollama"
 if ($PythonProprio) { $Python = InstalarPythonProprio } else { $Python = AcharPython }
-if (-not $Python) { Winget "Python.Python.3.12" "Python 3.12"; $Python = AcharPython }
-if (-not $Python) { Log "  Não consegui instalar o Python. Instale o Python 3.12 pelo site python.org e rode de novo." "Red"; Read-Host "Enter para fechar"; exit 1 }
+if (-not $Python) { InstalarPrograma "Python.Python.3.12" "Python 3.12"; $Python = AcharPython }
+if (-not $Python) { Log "  Não consegui instalar o Python. Instale o Python 3.12 pelo site python.org e rode de novo." "Red"; Pausar "Enter para fechar"; exit 1 }
 Log "  Python: $Python"
 # o que já existe no PC é usado como está; o que falta vai para recursos\programas
 foreach ($d in @((Join-Path $Programas "Git\cmd"), (Join-Path $Programas "Ollama"))) { if (Test-Path $d) { $env:Path += ";$d" } }
 Get-ChildItem (Join-Path $Programas "FFmpeg") -Directory -ErrorAction SilentlyContinue | ForEach-Object { $env:Path += ";" + (Join-Path $_.FullName "bin") }
-if (-not (Tem "git")) { Winget "Git.Git" "Git (usado pelo botão Atualizar)" (Join-Path $Programas "Git") } else { Log "  Git: OK" }
-if (-not (Tem "ffmpeg")) { Winget "Gyan.FFmpeg" "FFmpeg (monta os vídeos)" (Join-Path $Programas "FFmpeg") } else { Log "  FFmpeg: OK" }
+if (-not (Tem "git")) { InstalarPrograma "Git.Git" "Git (usado pelo botão Atualizar)" (Join-Path $Programas "Git") } else { Log "  Git: OK" }
+if (-not (Tem "ffmpeg")) { InstalarPrograma "Gyan.FFmpeg" "FFmpeg (monta os vídeos)" (Join-Path $Programas "FFmpeg") } else { Log "  FFmpeg: OK" }
 if (-not (Tem "ollama")) {
     $ollamaLocal = Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama.exe"
-    if (Test-Path $ollamaLocal) { $env:Path += ";" + (Split-Path $ollamaLocal) } else { Winget "Ollama.Ollama" "Ollama (a IA que escreve os roteiros)" (Join-Path $Programas "Ollama") }
+    if (Test-Path $ollamaLocal) { $env:Path += ";" + (Split-Path $ollamaLocal) } else { InstalarPrograma "Ollama.Ollama" "Ollama (a IA que escreve os roteiros)" (Join-Path $Programas "Ollama") }
 } else { Log "  Ollama: OK" }
 
 # Modelos do Ollama (de 4 a 17 GB) na pasta do DoomResume. Se o Ollama já tem modelos em outro lugar
@@ -167,6 +172,8 @@ if ($Bundle -and (Test-Path $Bundle) -and (Tem "git")) {
         ForEach-Object { Add-Content -Path $Registro -Value $_ -Encoding UTF8 }
     if ($Commit) { git reset -q $Commit 2>&1 | Out-Null } else { git reset -q origin/main 2>&1 | Out-Null }
     git branch -q --set-upstream-to=origin/main main 2>&1 | Out-Null
+    # a pasta .github só serve no site do GitHub: fica fora da pasta do programa, também nas atualizações
+    git sparse-checkout set --no-cone "/*" "!/.github/" 2>&1 | Out-Null
     Pop-Location
     Remove-Item $Bundle -ErrorAction SilentlyContinue
     Log "  OK"
