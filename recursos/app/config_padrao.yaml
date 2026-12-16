@@ -76,3 +76,6 @@ video:
   encoder: auto          # auto usa h264_nvenc na placa NVIDIA se disponível, senão libx264
   qualidade: 21
   volume_lufs: -14       # volume final do áudio (padrão TikTok/Reels/Shorts)
+
+avisos:
+  notificacao: true      # aviso do Windows quando roteiros ou vídeos ficam prontos (ou dão erro)

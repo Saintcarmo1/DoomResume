@@ -251,6 +251,12 @@ function desenharEstimativa() {
     + (S.sistema.gameplay ? "" : `<br><span class="dica alerta">Coloque pelo menos um vídeo em recursos/gameplay antes de gerar os vídeos.</span>`);
 }
 
+function soltouMateriais(arquivos) {
+  if (!arquivos || !arquivos.length) return;
+  if (arquivos.length > 1) return enfileirarVarios(arquivos);
+  enviarArquivo(arquivos[0]);
+}
+
 async function enviarArquivo(arq) {
   if (!arq) return;
   const ext = arq.name.split(".").pop().toLowerCase();
@@ -269,13 +275,47 @@ async function gerar({ soRoteiro = false, refazer = "", episodios = null, opcoes
   if (!S.projeto) return aviso("Escolha um material primeiro.", true);
   if (!S.sistema.ollama && (soRoteiro || !S.info || !S.info.roteiros)) return aviso("O Ollama não está respondendo. Abra o Ollama e tente de novo.", true);
   try {
-    S.trabalho = await enviarJSON("/api/gerar", "POST", {
-      projeto: S.projeto, opcoes: opcoes || S.op, so_roteiro: soRoteiro, refazer, episodios,
+    const r = await enviarJSON("/api/gerar", "POST", {
+      projeto: S.projeto, opcoes: opcoes || S.op, so_roteiro: soRoteiro, refazer, episodios, fila: true,
     });
-    ultimoEstado = "rodando";
-    ir("gerando");
+    S.trabalho = r;
+    if (r.posicao_na_fila) {
+      aviso(`Entrou na fila (${r.posicao_na_fila}º). Começa sozinho quando o atual terminar, e eu aviso quando ficar pronto.`);
+      desenharSelo(); desenharFilaDica();
+    } else {
+      ir("gerando");
+    }
     acompanhar();
   } catch (e) { aviso(e.message, true); }
+}
+
+// Vários materiais de uma vez: envia todos e põe cada um na fila com as opções atuais (Gerar rápido).
+async function enfileirarVarios(arquivos) {
+  const validos = [...arquivos].filter((a) => ["pdf", "docx", "txt", "md"].includes(a.name.split(".").pop().toLowerCase()));
+  if (!validos.length) return aviso("Use arquivos PDF, DOCX, TXT ou MD.", true);
+  if (!S.sistema.ollama) return aviso("O Ollama não está respondendo. Abra o Ollama e tente de novo.", true);
+  if (!confirm(`Gerar os vídeos de ${validos.length} materiais, um depois do outro, com as opções que estão na tela?\n\n${validos.map((a) => "• " + a.name).join("\n")}\n\nVocê pode fechar esta tela e fazer outra coisa: eu aviso quando cada um ficar pronto.`)) return;
+  let ok = 0;
+  for (const [k, arq] of validos.entries()) {
+    aviso(`Enviando ${arq.name} (${k + 1} de ${validos.length})…`);
+    try {
+      const info = await api("/api/material", { method: "POST", headers: { "X-Nome": encodeURIComponent(arq.name) }, body: arq });
+      S.trabalho = await enviarJSON("/api/gerar", "POST", { projeto: info.nome, opcoes: S.op, so_roteiro: false, fila: true });
+      ok++;
+    } catch (e) { aviso(`${arq.name}: ${e.message}`, true); }
+  }
+  await carregarProjetos();
+  if (ok) { aviso(`${ok} material${ok > 1 ? "is" : ""} na fila.`); ir("gerando"); acompanhar(); }
+}
+
+function desenharFilaDica() {
+  const t = S.trabalho, el = $("#fila-dica");
+  const ocupado = !!(t && t.estado === "rodando");
+  el.hidden = !ocupado;
+  if (ocupado) {
+    const n = t.fila.length;
+    el.textContent = `Tem um trabalho rodando${n ? ` e ${n} na fila` : ""}: o que você mandar agora entra na fila e começa sozinho depois.`;
+  }
 }
 
 function escrever(soRoteiro) {
@@ -866,27 +906,34 @@ async function salvarAgora() {
 }
 
 // ------------------------------------------------------------------ trabalho em andamento
-let ultimoEstado = null, timerTrabalho = null;
+// Cada trabalho que termina vai para o histórico do servidor com um número. Os que já tinham
+// terminado quando a janela abriu não geram aviso; os novos, sim (mesmo se um da fila emendou no outro).
+let vistos = null, timerTrabalho = null;
 
 async function acompanhar() {
   clearTimeout(timerTrabalho);
   try { S.trabalho = await api("/api/trabalho"); } catch (_) { /* servidor reiniciando */ }
   const t = S.trabalho;
   if (t) {
-    if (ultimoEstado === "rodando" && t.estado !== "rodando") await terminou(t);
-    ultimoEstado = t.estado;
+    const hist = t.historico || [];
+    if (vistos === null) vistos = new Set(hist.map((h) => h.id));
+    const novos = hist.filter((h) => !vistos.has(h.id)).reverse();
+    novos.forEach((h) => vistos.add(h.id));
+    for (const h of novos) await terminou(h, novos.length > 1 || t.estado === "rodando");
     desenharSelo();
+    desenharFilaDica();
     if (S.tela === "gerando") desenharTrabalho();
   }
   timerTrabalho = setTimeout(acompanhar, t && t.estado === "rodando" ? 1000 : 4000);
 }
 
-async function terminou(t) {
+async function terminou(t, comNome = false) {
   if (t.projeto === S.projeto) await carregarProjeto(S.projeto);
   await carregarProjetos();
   carregarSistema();
-  if (t.estado === "pronto") aviso(t.tipo === "vozes" ? "Vozes criadas!" : t.tipo === "roteiro" ? "Roteiros prontos! Dá uma revisada." : "Vídeos prontos!");
-  if (t.estado === "erro") aviso("Deu erro. Veja o registro.", true);
+  const de = comNome && t.projeto ? `: ${tituloDoProjeto(t.projeto)}` : "";
+  if (t.estado === "pronto") aviso(t.tipo === "vozes" ? "Vozes criadas!" : t.tipo === "roteiro" ? `Roteiros prontos${de}! Dá uma revisada.` : `Vídeos prontos${de}!`);
+  if (t.estado === "erro") aviso(`Deu erro${de}. Veja o registro.`, true);
   if (t.tipo === "vozes" && S.tela === "vozes") carregarVozes();
   if (S.tela === "roteiros") desenharRoteiros();
   if (S.tela === "videos") desenharVideos();
@@ -900,11 +947,48 @@ function etapasDoTrabalho(t) {
 function desenharSelo() {
   const t = S.trabalho, selo = $("#selo-gerando");
   selo.hidden = !t || t.estado !== "rodando";
-  if (!selo.hidden) selo.textContent = `${Math.min(t.feitas.length + 1, etapasDoTrabalho(t).length)}/${etapasDoTrabalho(t).length}`;
+  if (!selo.hidden) {
+    selo.textContent = `${Math.min(t.feitas.length + 1, etapasDoTrabalho(t).length)}/${etapasDoTrabalho(t).length}` + (t.fila.length ? ` · +${t.fila.length}` : "");
+    selo.title = t.fila.length ? `${t.fila.length} na fila depois deste` : "";
+  }
+}
+
+const tituloDoProjeto = (nome) => (S.projetos.find((p) => p.nome === nome) || {}).titulo || nome;
+const NOME_TIPO = { roteiro: "escrever roteiros", videos: "gerar vídeos", vozes: "criar vozes" };
+
+function desenharFila() {
+  const t = S.trabalho, caixa = $("#fila");
+  const fila = (t && t.fila) || [], feitos = ((t && t.historico) || []).filter((h) => h.tipo !== "vozes").slice(0, 8);
+  caixa.hidden = !fila.length && !feitos.length;
+  $("#parar-tudo").hidden = !(t && t.estado === "rodando" && fila.length);
+  $("#fila-titulo").hidden = !fila.length;
+  $("#fila-titulo").textContent = `NA FILA · ${fila.length}`;
+  $("#fila-itens").innerHTML = fila.map((f, i) => `<div class="fila-item"><span class="pos">${i + 1}</span>
+    <span class="nome">${esc(tituloDoProjeto(f.projeto))}</span><span class="dica">${NOME_TIPO[f.tipo] || ""}</span>
+    <button class="btn peq" data-tirar="${f.id}" title="Tirar da fila">Tirar</button></div>`).join("");
+  $("#feitos-titulo").hidden = !feitos.length;
+  const icone = { pronto: ["ok", "✓"], erro: ["erro", "!"], cancelado: ["parado", "■"] };
+  $("#feitos-itens").innerHTML = feitos.map((h) => {
+    const [cls, sim] = icone[h.estado] || ["", "·"];
+    const quando = `${h.hora} · ${fmtTempo(h.segundos)}${h.estado === "erro" ? " · erro" : h.estado === "cancelado" ? " · parado" : ""}`;
+    const ver = h.estado === "pronto" && S.projetos.some((p) => p.nome === h.projeto)
+      ? `<button class="btn peq" data-ver="${esc(h.projeto)}" data-tipo="${h.tipo}">${h.tipo === "roteiro" ? "Revisar" : "Ver vídeos"}</button>` : "";
+    return `<div class="fila-item" title="${esc(h.erro || "")}"><span class="pos ${cls}">${sim}</span>
+      <span class="nome">${esc(tituloDoProjeto(h.projeto))}</span><span class="dica">${quando}</span>${ver}</div>`;
+  }).join("");
+  caixa.querySelectorAll("[data-tirar]").forEach((b) => (b.onclick = async () => {
+    try { S.trabalho = await api(`/api/fila/${b.dataset.tirar}`, { method: "DELETE" }); } catch (e) { aviso(e.message, true); }
+    desenharTrabalho(); desenharSelo();
+  }));
+  caixa.querySelectorAll("[data-ver]").forEach((b) => (b.onclick = async () => {
+    await abrirProjeto(b.dataset.ver);
+    ir(b.dataset.tipo === "roteiro" ? "roteiros" : "videos");
+  }));
 }
 
 function desenharTrabalho() {
   const t = S.trabalho;
+  desenharFila();
   if (!t || t.estado === "parado") {
     $("#prog-titulo").textContent = "Nada rodando agora";
     $("#prog-tempo").textContent = "";
@@ -1001,7 +1085,7 @@ function ligar() {
   const zona = $("#soltar");
   ["dragenter", "dragover"].forEach((n) => zona.addEventListener(n, (e) => { e.preventDefault(); zona.classList.add("arrastando"); }));
   ["dragleave", "drop"].forEach((n) => zona.addEventListener(n, (e) => { e.preventDefault(); zona.classList.remove("arrastando"); }));
-  zona.addEventListener("drop", (e) => enviarArquivo(e.dataTransfer.files[0]));
+  zona.addEventListener("drop", (e) => { e.preventDefault(); e.stopPropagation(); soltouMateriais(e.dataTransfer.files); });
   // soltar o arquivo em qualquer lugar da janela também funciona
   window.addEventListener("dragover", (e) => e.preventDefault());
   window.addEventListener("drop", (e) => {
@@ -1009,9 +1093,9 @@ function ligar() {
     if (!e.dataTransfer.files.length) return;
     // na Biblioteca, soltar arquivos adiciona à aba aberta (gameplay, música ou imagens)
     if (S.tela === "biblioteca") { adicionarNaBiblioteca(e.dataTransfer.files); return; }
-    ir("novo"); enviarArquivo(e.dataTransfer.files[0]);
+    ir("novo"); soltouMateriais(e.dataTransfer.files);
   });
-  $("#arquivo").onchange = (e) => enviarArquivo(e.target.files[0]);
+  $("#arquivo").onchange = (e) => { soltouMateriais(e.target.files); e.target.value = ""; };
 
   $("#modelo").onchange = (e) => (S.op.modelo = e.target.value);
   $("#menos").onclick = () => { S.op.episodios = Math.max(0, (parseInt(S.op.episodios, 10) || 0) - 1) || "auto"; desenharOpcoes(); };
@@ -1037,6 +1121,10 @@ function ligar() {
     if (confirm("Isso joga fora todos os roteiros deste material, inclusive suas edições, e escreve de novo. Continuar?")) gerar({ soRoteiro: true, refazer: "roteiro" });
   };
 
+  $("#parar-tudo").onclick = () => {
+    if (!confirm("Parar o trabalho atual e tirar tudo da fila?")) return;
+    enviarJSON("/api/trabalho/parar", "POST", { tudo: true }).then(() => { aviso("Fila esvaziada. Parando no próximo passo…"); acompanhar(); });
+  };
   $("#parar").onclick = () => enviarJSON("/api/trabalho/parar", "POST", {}).then(() => aviso("Parando no próximo passo…"));
 
   $("#abrir-pasta").onclick = () => enviarJSON("/api/abrir-pasta", "POST", { projeto: S.projeto }).catch((e) => aviso(e.message, true));
@@ -1405,7 +1493,6 @@ async function criarCatalogo() {
   if (!confirm("Criar as vozes do catálogo que ainda faltam?\n\nNa primeira vez baixa os modelos de voz (uns 9 GB, ficam em recursos/modelos). Depois cada voz leva uns segundos na placa de vídeo.")) return;
   try {
     S.trabalho = await enviarJSON("/api/vozes/criar-catalogo", "POST", {});
-    ultimoEstado = "rodando";
     ir("gerando");
     acompanhar();
   } catch (e) { aviso(e.message, true); }

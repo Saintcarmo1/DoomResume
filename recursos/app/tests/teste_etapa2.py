@@ -162,6 +162,72 @@ def teste_biblioteca(cli: TestClient) -> None:
     print("OK biblioteca")
 
 
+def teste_fila() -> None:
+    import threading
+    import time
+
+    from doomresume.gui.servidor import Cancelado, Trabalho
+    t, ordem, fim = Trabalho(), [], []
+    t.ao_terminar = lambda feito, restam=0: fim.append((feito["projeto"], feito["estado"], restam))
+    soltar = threading.Event()
+
+    def tarefa(nome, falhar=False):
+        def alvo():
+            ordem.append(nome)
+            soltar.wait(5)
+            if falhar:
+                raise RuntimeError("quebrou")
+        return alvo
+
+    def esperar(cond):
+        for _ in range(200):
+            if cond():
+                return
+            time.sleep(0.02)
+        raise AssertionError("demorou demais")
+
+    assert t.iniciar("a", "videos", tarefa("a")) is None
+    esperar(lambda: ordem == ["a"])
+    try:
+        t.iniciar("b", "videos", tarefa("b"))
+        raise AssertionError("sem fila deveria recusar")
+    except Exception as e:  # HTTPException 409
+        assert getattr(e, "status_code", 0) == 409
+    assert t.iniciar("b", "videos", tarefa("b", falhar=True), fila=True) == 1
+    assert t.iniciar("c", "roteiro", tarefa("c"), fila=True) == 2
+    assert t.iniciar("d", "videos", tarefa("d"), fila=True) == 3
+    try:
+        t.iniciar("d", "videos", tarefa("d"), fila=True)
+        raise AssertionError("o mesmo material não entra duas vezes")
+    except Exception as e:
+        assert getattr(e, "status_code", 0) == 409
+    r = t.resumo()
+    assert [f["projeto"] for f in r["fila"]] == ["b", "c", "d"] and r["estado"] == "rodando"
+    assert t.tirar_da_fila(r["fila"][2]["id"]) == 1 and len(t.fila) == 2
+    soltar.set()  # a, depois b (erro) e c rodam sozinhos, um depois do outro
+    esperar(lambda: len(t.historico) == 3 and not t.ocupado())
+    assert ordem == ["a", "b", "c"], ordem
+    assert [(h["projeto"], h["estado"]) for h in t.historico] == [("c", "pronto"), ("b", "erro"), ("a", "pronto")]
+    assert len({h["id"] for h in t.historico}) == 3
+    assert fim == [("a", "pronto", 2), ("b", "erro", 1), ("c", "pronto", 0)], fim
+
+    # parar tudo: esvazia a fila e cancela o atual
+    soltar.clear()
+
+    def cancelavel():
+        while not soltar.is_set():
+            if t.cancelar:
+                raise Cancelado()
+            time.sleep(0.01)
+    t.iniciar("e", "videos", cancelavel)
+    t.iniciar("f", "videos", tarefa("f"), fila=True)
+    t.tirar_da_fila()
+    t.cancelar = True
+    esperar(lambda: not t.ocupado())
+    assert t.historico[0]["estado"] == "cancelado" and "f" not in ordem and not t.fila
+    print("OK fila de trabalhos")
+
+
 def main() -> None:
     try:
         cli = TestClient(criar_app())
@@ -169,6 +235,7 @@ def main() -> None:
         teste_imagens(cli)
         teste_verificacao(cli)
         teste_biblioteca(cli)
+        teste_fila()
     finally:
         shutil.rmtree(TMP, ignore_errors=True)
 

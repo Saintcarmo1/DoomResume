@@ -405,3 +405,18 @@ label.btn.desligado { opacity: .45; pointer-events: none; }
 .bib.musica { flex-direction: row; align-items: center; }
 .bib.musica .info { flex: 1; }
 .bib .tocar { width: 34px; height: 34px; border-radius: 50%; border: 0; background: #5B3FE0; color: #fff; margin-left: 12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+
+/* fila de trabalhos (tela Gerando) */
+.fila { padding: 14px 18px; display: flex; flex-direction: column; gap: 4px; }
+.fila .grupo-titulo { padding-left: 0; }
+.fila .grupo-titulo:not(:first-child) { margin-top: 10px; }
+.fila-item { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
+.fila-item:first-of-type { border-top: 0; }
+.fila-item .pos { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11.5px; font-weight: 700;
+  background: var(--seg); color: var(--tx2); flex: none; }
+.fila-item .pos.ok { background: var(--ok); color: #fff; }
+.fila-item .pos.erro { background: var(--erro); color: #fff; }
+.fila-item .pos.parado { background: #8E8E95; color: #fff; }
+.fila-item .nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13.5px; }
+.fila-item .dica { flex: none; }
+.fila-dica { text-align: right; margin-top: 6px; }
