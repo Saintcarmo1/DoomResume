@@ -1,0 +1,1 @@
+Suas personalidades de narrador (criadas na interface ou com: python recursos\app\perfis.py --criar). Cada uma é um arquivo .yaml.

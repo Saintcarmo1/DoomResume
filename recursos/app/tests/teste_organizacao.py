@@ -1,0 +1,213 @@
+"""Testa a organização das pastas: migração do layout antigo, config do usuário e o botão Atualizar.
+Não precisa de GPU nem de internet (o "GitHub" é um repositório git local).
+
+  python recursos/app/tests/teste_organizacao.py
+"""
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+APP = Path(__file__).resolve().parent.parent  # recursos/app
+sys.path.insert(0, str(APP))
+
+from doomresume import atualizacao, config, inicio  # noqa: E402
+
+
+def escrever(p: Path, texto: str = "x") -> Path:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(texto, encoding="utf-8")
+    return p
+
+
+def teste_migracao(tmp: Path) -> None:
+    raiz = tmp / "programa"
+    rec = raiz / "recursos"
+    # Como a pasta fica no PC depois do git pull da versão nova:
+    # o código antigo sumiu (sobrou o cache do Python) e os arquivos do usuário continuam onde estavam.
+    escrever(raiz / "modelos" / "huggingface" / "hub" / "modelo.bin", "pesado")
+    escrever(raiz / "vozes" / "gamer" / "referencia.wav", "voz")
+    escrever(raiz / "vozes" / "minhas.yaml", "vozes: []")
+    escrever(raiz / "vozes" / "LEIA.txt", "antigo")  # git já trouxe o novo em recursos/vozes
+    escrever(raiz / "perfis" / "meu_chato.yaml", "nome: Meu chato")
+    escrever(raiz / "assets" / "gameplay" / "minecraft.mp4", "video")
+    escrever(raiz / "assets" / "musica" / "lofi.mp3", "musica")
+    escrever(raiz / "assets" / "imagens" / "chocado.png", "img")
+    escrever(raiz / "interface.json", "{}")
+    escrever(raiz / "lab5.pdf", "pdf")
+    escrever(raiz / "doomresume" / "__pycache__" / "config.cpython-312.pyc", "pyc")
+    escrever(raiz / "doomresume" / "gui" / "__pycache__" / "servidor.cpython-312.pyc", "pyc")
+    escrever(raiz / "tests" / "__pycache__" / "t.cpython-312.pyc", "pyc")
+    escrever(raiz / "saida" / "lab5" / "videos" / "01.mp4", "video pronto")
+    # O que o git trouxe:
+    escrever(rec / "vozes" / "LEIA.txt", "novo")
+    escrever(rec / "vozes" / "catalogo.yaml", "vozes: []")
+    escrever(rec / "gameplay" / "LEIA.txt", "novo")
+    # Um conflito: o usuário já tem um arquivo com o mesmo nome no destino
+    escrever(raiz / "assets" / "imagens" / "duplicada.png", "antiga")
+    escrever(rec / "imagens" / "duplicada.png", "nova")
+
+    avisos: list[str] = []
+    feitos = inicio.migrar(avisos.append, raiz, rec)
+
+    assert (rec / "modelos" / "huggingface" / "hub" / "modelo.bin").read_text() == "pesado"
+    assert (rec / "vozes" / "gamer" / "referencia.wav").exists()
+    assert (rec / "vozes" / "minhas.yaml").exists()
+    assert (rec / "vozes" / "LEIA.txt").read_text() == "novo", "não pode sobrescrever o arquivo do git"
+    assert (rec / "personalidades" / "meu_chato.yaml").exists()
+    assert (rec / "gameplay" / "minecraft.mp4").exists() and (rec / "gameplay" / "LEIA.txt").exists()
+    assert (rec / "musica" / "lofi.mp3").exists()
+    assert (rec / "imagens" / "chocado.png").exists()
+    assert (rec / "interface.json").exists()
+    assert (rec / "materiais" / "lab5.pdf").exists()
+    assert (raiz / "saida" / "lab5" / "videos" / "01.mp4").exists(), "saida/ fica onde está"
+    # o conflito fica no lugar antigo, sem perder nada, e é avisado
+    assert (raiz / "assets" / "imagens" / "duplicada.png").read_text() == "antiga"
+    assert (rec / "imagens" / "duplicada.png").read_text() == "nova"
+    assert any("duplicada.png" in a for a in avisos), avisos
+    # sobras de código antigo (só cache) somem; pastas antigas vazias também
+    for nome in ("doomresume", "tests", "modelos", "vozes", "perfis"):
+        assert not (raiz / nome).exists(), nome
+    assert sorted(p.name for p in raiz.iterdir()) == ["assets", "recursos", "saida"], list(raiz.iterdir())
+    assert len(feitos) >= 9, feitos
+
+    # rodar de novo não faz nada
+    assert inicio.migrar(lambda *_: None, raiz, rec) == []
+
+    # uma pasta antiga com arquivo de verdade dentro nunca é apagada
+    escrever(raiz / "prompts" / "meu_estilo.md", "meu")
+    escrever(raiz / "prompts" / "__pycache__" / "x.pyc", "pyc")
+    inicio.migrar(lambda *_: None, raiz, rec)
+    assert (raiz / "prompts" / "meu_estilo.md").exists()
+    print("OK migração das pastas antigas")
+
+
+def teste_config(tmp: Path) -> None:
+    tmp.mkdir(parents=True, exist_ok=True)
+    original = config.CONFIG
+    try:
+        config.CONFIG = tmp / "config.yaml"
+        cfg = config.carregar()
+        assert config.CONFIG.exists(), "o config.yaml do usuário é criado na primeira vez"
+        assert cfg.roteiro.modelo and cfg.saida == "saida"
+        config.CONFIG.write_text("roteiro:\n  modelo: qwen3:8b\nlegendas:\n  tamanho: 120\n", encoding="utf-8")
+        cfg = config.carregar()
+        assert cfg.roteiro.modelo == "qwen3:8b" and cfg.legendas.tamanho == 120
+        assert cfg.roteiro.estilo == "brainrot", "o resto continua vindo do padrão"
+        extra = escrever(tmp / "extra.yaml", "roteiro:\n  estilo: fofoca\n")
+        cfg = config.carregar(extra, {"legendas": {"tamanho": 99}})
+        assert (cfg.roteiro.modelo, cfg.roteiro.estilo, cfg.legendas.tamanho) == ("qwen3:8b", "fofoca", 99)
+        assert config.caminho("saida") == config.RAIZ / "saida"
+        assert config.caminho(cfg.fundo.pasta) == config.RECURSOS / "gameplay"
+        assert (config.APP / "fontes" / "Anton-Regular.ttf").exists()
+        assert (config.APP / "prompts" / "sistema.md").exists()
+        assert (config.RAIZ / "DoomResume.exe").exists()
+    finally:
+        config.CONFIG = original
+    print("OK config padrão + config do usuário")
+
+
+def git(pasta: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=pasta, check=True, capture_output=True, text=True).stdout
+
+
+def teste_atualizacao(tmp: Path) -> None:
+    os.environ.update(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+    tmp.mkdir(parents=True, exist_ok=True)
+    github = tmp / "github.git"
+    git(tmp, "init", "-q", "--bare", "-b", "main", str(github))
+    dev = tmp / "dev"
+    git(tmp, "clone", "-q", str(github), str(dev))
+    escrever(dev / "recursos" / "app" / "requirements.txt", "pyyaml\n")
+    escrever(dev / "recursos" / "app" / "gerar.py", "v1")
+    git(dev, "add", ".")
+    git(dev, "commit", "-q", "-m", "v1")
+    git(dev, "push", "-q", "origin", "HEAD:main")
+
+    pc = tmp / "pc"
+    git(tmp, "clone", "-q", str(github), str(pc))
+    escrever(pc / "recursos" / "gameplay" / "meu.mp4", "seu arquivo")  # fora do git: não pode ser tocado
+
+    pasta_original, pip_original = atualizacao.PASTA, atualizacao._python
+    instalou: list[list[str]] = []
+    try:
+        atualizacao.PASTA = pc
+        v = atualizacao.verificar()
+        assert v["pode"] and not v["nova"], v
+
+        escrever(dev / "recursos" / "app" / "gerar.py", "v2")
+        git(dev, "commit", "-qam", "Melhora as legendas")
+        git(dev, "push", "-q", "origin", "HEAD:main")
+        v = atualizacao.verificar()
+        assert v["nova"] and v["novidades"] == ["Melhora as legendas"], v
+        assert (pc / "recursos" / "app" / "gerar.py").read_text() == "v1", "verificar não muda nada"
+
+        # sem mudança no requirements.txt: não chama o pip
+        r = atualizacao.atualizar(lambda *_: None)
+        assert r["ok"] and r["reiniciar"] and not r["bibliotecas"], r
+        assert (pc / "recursos" / "app" / "gerar.py").read_text() == "v2"
+        assert (pc / "recursos" / "gameplay" / "meu.mp4").read_text() == "seu arquivo"
+
+        # nada novo: não pede para reabrir
+        r = atualizacao.atualizar(lambda *_: None)
+        assert r["ok"] and not r["reiniciar"], r
+
+        # requirements.txt mudou: instala (aqui um "pip" falso que só registra a chamada)
+        escrever(dev / "recursos" / "app" / "requirements.txt", "pyyaml\nnumpy\n")
+        git(dev, "commit", "-qam", "Nova biblioteca")
+        git(dev, "push", "-q", "origin", "HEAD:main")
+        falso = escrever(tmp / "pip_falso.py", "import sys, json, pathlib\n"
+                         f"pathlib.Path({str(tmp / 'pip.json')!r}).write_text(json.dumps(sys.argv))\n")
+        atualizacao._python = lambda: sys.executable
+        original_run = subprocess.run
+
+        def run_falso(cmd, *a, **kw):
+            if cmd[1:3] == ["-m", "pip"]:
+                instalou.append(cmd)
+                cmd = [cmd[0], str(falso), *cmd[3:]]
+            return original_run(cmd, *a, **kw)
+
+        atualizacao.subprocess.run = run_falso
+        try:
+            r = atualizacao.atualizar(lambda *_: None)
+        finally:
+            atualizacao.subprocess.run = original_run
+        assert r["ok"] and r["bibliotecas"], r
+        assert instalou and instalou[0][-1].endswith("requirements.txt"), instalou
+
+        # mudança local num arquivo do programa: não atualiza à força, explica
+        escrever(dev / "recursos" / "app" / "gerar.py", "v3")
+        git(dev, "commit", "-qam", "v3")
+        git(dev, "push", "-q", "origin", "HEAD:main")
+        escrever(pc / "recursos" / "app" / "gerar.py", "mexi aqui")
+        r = atualizacao.atualizar(lambda *_: None)
+        assert not r["ok"] and "erro" in r, r
+        assert (pc / "recursos" / "app" / "gerar.py").read_text() == "mexi aqui"
+
+        # pasta que não é um clone git
+        atualizacao.PASTA = tmp / "sem_git"
+        (tmp / "sem_git").mkdir()
+        v = atualizacao.verificar()
+        assert not v["pode"] and v["motivo"], v
+    finally:
+        atualizacao.PASTA, atualizacao._python = pasta_original, pip_original
+    print("OK atualização (verificar, baixar, pip só quando precisa, não força)")
+
+
+def main() -> None:
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        teste_migracao(tmp / "m")
+        teste_config(tmp / "c")
+        teste_atualizacao(tmp / "a")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    print("OK organização")
+
+
+if __name__ == "__main__":
+    main()

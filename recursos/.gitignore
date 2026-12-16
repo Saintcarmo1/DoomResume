@@ -1,0 +1,31 @@
+# Arquivos do Python
+__pycache__/
+*.pyc
+.venv/
+
+# Modelos de IA baixados (vários GB)
+modelos/
+
+# Seus arquivos: gameplay, músicas e imagens
+gameplay/*
+musica/*
+imagens/*
+!*/LEIA.txt
+
+# Material de estudo que você guardar aqui
+materiais/
+*.pdf
+*.docx
+
+# Banco de vozes e personalidades criados no seu PC (o catálogo vai no git)
+vozes/*
+!vozes/catalogo.yaml
+!vozes/LEIA.txt
+personalidades/*
+!personalidades/LEIA.txt
+
+# Suas configurações, preferências e registro da interface
+interface.json
+interface.log
+python.txt
+config.yaml

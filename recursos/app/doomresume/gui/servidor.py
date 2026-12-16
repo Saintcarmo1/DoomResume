@@ -1,0 +1,843 @@
+"""Servidor local da interface: uma API pequena (FastAPI) em cima do Pipeline, mais os arquivos da tela.
+
+Tudo roda em 127.0.0.1, nada sai do PC. Só um trabalho (roteiro ou vídeos) roda por vez,
+numa thread separada, e a tela acompanha pelo /api/trabalho.
+"""
+from __future__ import annotations
+
+import dataclasses
+import importlib
+import json
+import os
+import tempfile
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Any, Optional
+from urllib.parse import unquote
+
+import requests
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from ..config import APP, RECURSOS, caminho, carregar as _carregar
+from ..modelos import Roteiro
+from ..pipeline import Pipeline, slug
+
+WEB = Path(__file__).resolve().parent / "web"
+PREFERENCIAS = RECURSOS / "interface.json"  # últimas escolhas feitas na tela (fica fora do git)
+# Outro config por cima do config.yaml (usado nos testes; opcional para você também).
+CONFIG_EXTRA = os.environ.get("DOOMRESUME_CONFIG") or None
+
+
+def carregar(extra: dict | None = None):
+    return _carregar(CONFIG_EXTRA, extra)
+
+
+EXT_MATERIAL = {".pdf", ".docx", ".txt", ".md"}
+EXT_VIDEO = {".mp4", ".mkv", ".webm", ".mov", ".avi"}
+EXT_AUDIO = {".mp3", ".wav", ".ogg", ".m4a", ".flac"}
+VOZES_KOKORO = [
+    {"id": "pf_dora", "nome": "Dora", "descricao": "feminina"},
+    {"id": "pm_alex", "nome": "Alex", "descricao": "masculina"},
+    {"id": "pm_santa", "nome": "Santa", "descricao": "masculina, grave"},
+]
+
+
+# ----------------------------------------------------------------------------- preferências
+class Opcoes(BaseModel):
+    modelo: Optional[str] = None
+    estilo: Optional[str] = None
+    modo: Optional[str] = None          # serie | unico
+    episodios: Optional[Any] = None     # "auto" ou número
+    voz: Optional[str] = None
+    velocidade: Optional[float] = None
+    musica: Optional[bool] = None
+    perfil: Optional[str] = None        # id do perfil de personalidade ("" = nenhum)
+    instrucoes: Optional[str] = None    # pedidos livres para o roteiro
+
+
+def ler_preferencias() -> dict:
+    try:
+        return json.loads(PREFERENCIAS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def salvar_preferencias(op: Opcoes) -> None:
+    atual = ler_preferencias()
+    atual.update({k: v for k, v in op.model_dump().items() if v is not None})
+    PREFERENCIAS.write_text(json.dumps(atual, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def montar_config(op: Opcoes):
+    """config.yaml + o que foi escolhido na tela."""
+    extra: dict = {"roteiro": {}, "narracao": {}, "musica": {}}
+    if op.modelo:
+        extra["roteiro"]["modelo"] = op.modelo
+    if op.estilo:
+        extra["roteiro"]["estilo"] = op.estilo
+    if op.modo in ("serie", "unico"):
+        extra["roteiro"]["modo"] = op.modo
+    if op.episodios not in (None, "", 0, "0"):
+        extra["roteiro"]["episodios"] = op.episodios
+    if op.voz:
+        extra["narracao"]["voz"] = op.voz
+    if op.velocidade:
+        extra["narracao"]["velocidade"] = float(op.velocidade)
+    if op.musica is not None:
+        extra["musica"]["ativado"] = bool(op.musica)
+    if op.perfil is not None:
+        extra["roteiro"]["perfil"] = op.perfil
+    if op.instrucoes is not None:
+        extra["roteiro"]["instrucoes"] = op.instrucoes.strip()
+    return carregar(extra)
+
+
+class FalaEditada(BaseModel):
+    texto: str
+    imagem: str = ""
+
+
+class RoteiroEditado(BaseModel):
+    titulo: str
+    falas: list[FalaEditada]
+
+
+class Pedido(BaseModel):
+    projeto: str
+    opcoes: Opcoes = Opcoes()
+    so_roteiro: bool = False
+    refazer: str = ""                 # "", tudo, roteiro, narracao, video
+    episodios: Optional[list[int]] = None
+
+
+class Abrir(BaseModel):
+    projeto: Optional[str] = None
+    arquivo: Optional[str] = None
+
+
+class Amostra(BaseModel):
+    voz: str
+    velocidade: float = 1.15
+    emocao: Optional[str] = None
+    texto: Optional[str] = None
+
+
+# ----------------------------------------------------------------------------- trabalho em segundo plano
+class Cancelado(Exception):
+    pass
+
+
+ETAPAS = [
+    ("ler", "Ler o material"),
+    ("resumir", "Resumir em tópicos"),
+    ("planejar", "Planejar a série"),
+    ("roteiros", "Escrever roteiros"),
+    ("narrar", "Narrar"),
+    ("legendas", "Sincronizar legendas"),
+    ("montar", "Montar vídeos"),
+]
+
+
+class PipelineDaTela(Pipeline):
+    """O mesmo Pipeline da linha de comando, só que avisando a tela do que está fazendo."""
+
+    def __init__(self, trabalho: "Trabalho", *a, **kw):
+        super().__init__(*a, **kw)
+        self.trabalho = trabalho
+
+    def log(self, msg: str) -> None:
+        super().log(msg)
+        self.trabalho.registrar(msg)
+
+    def roteiros(self):
+        self.trabalho.etapa("ler")
+        return super().roteiros()
+
+    def narrar(self, roteiros):
+        self.trabalho.etapa("narrar")
+        return super().narrar(roteiros)
+
+    def legendar(self, roteiros, duracoes):
+        self.trabalho.etapa("legendas")
+        return super().legendar(roteiros, duracoes)
+
+    def renderizar(self, roteiros, duracoes):
+        self.trabalho.etapa("montar")
+        return super().renderizar(roteiros, duracoes)
+
+
+class Trabalho:
+    def __init__(self) -> None:
+        self.trava = threading.Lock()
+        self.thread: threading.Thread | None = None
+        self.cancelar = False
+        self._zerar("", "")
+
+    def _zerar(self, projeto: str, tipo: str) -> None:
+        self.projeto, self.tipo = projeto, tipo
+        self.estado = "parado"  # parado | rodando | pronto | erro | cancelado
+        self.etapa_atual = ""
+        self.feitas: list[str] = []
+        self.detalhe = ""
+        self.linhas: list[dict] = []
+        self.erro = ""
+        self.inicio = time.time()
+        self.fim = 0.0
+
+    # chamados de dentro da thread do pipeline
+    def etapa(self, chave: str) -> None:
+        ordem = [e[0] for e in ETAPAS]
+        if self.etapa_atual and self.etapa_atual != chave and self.etapa_atual not in self.feitas:
+            self.feitas.append(self.etapa_atual)
+        for anterior in ordem[: ordem.index(chave)]:
+            if anterior not in self.feitas:
+                self.feitas.append(anterior)
+        self.etapa_atual = chave
+
+    def registrar(self, msg: str) -> None:
+        if self.cancelar:
+            raise Cancelado()
+        texto = msg.strip()
+        self.linhas.append({"t": time.strftime("%H:%M:%S"), "msg": texto})
+        del self.linhas[:-400]
+        if texto.startswith("Resumindo"):
+            self.etapa("resumir")
+        elif texto.startswith("Planejando"):
+            self.etapa("planejar")
+        elif texto.startswith("Escrevendo roteiro") or texto.startswith("Usando"):
+            self.etapa("roteiros")
+        m = re.match(r"(Escrevendo roteiro|Narrando vídeo|Sincronizando legendas do vídeo|Montando vídeo) (\S+)", texto)
+        if m:
+            self.detalhe = f"{m.group(1).split()[0].lower()} {m.group(2).rstrip('.:')}"
+
+    def iniciar(self, projeto: str, tipo: str, alvo) -> None:
+        with self.trava:
+            if self.thread and self.thread.is_alive():
+                raise HTTPException(409, "Já tem um trabalho rodando. Espere terminar ou pare ele.")
+            self._zerar(projeto, tipo)
+            self.cancelar = False
+            self.estado = "rodando"
+            self.thread = threading.Thread(target=self._rodar, args=(alvo,), daemon=True)
+            self.thread.start()
+
+    def _rodar(self, alvo) -> None:
+        try:
+            alvo()
+            if self.etapa_atual and self.etapa_atual not in self.feitas:
+                self.feitas.append(self.etapa_atual)
+            self.estado = "pronto"
+        except Cancelado:
+            self.estado = "cancelado"
+            self.linhas.append({"t": time.strftime("%H:%M:%S"), "msg": "Parado. O que já ficou pronto foi salvo."})
+        except Exception as e:  # noqa: BLE001 - qualquer erro vai para a tela
+            self.estado = "erro"
+            self.erro = str(e) or e.__class__.__name__
+            self.linhas.append({"t": time.strftime("%H:%M:%S"), "msg": f"ERRO: {self.erro}"})
+        finally:
+            self.fim = time.time()
+
+    def resumo(self) -> dict:
+        return {
+            "projeto": self.projeto, "tipo": self.tipo, "estado": self.estado,
+            "etapa": self.etapa_atual, "feitas": self.feitas, "detalhe": self.detalhe,
+            "etapas": [{"id": k, "nome": n} for k, n in ETAPAS],
+            "linhas": self.linhas[-200:], "erro": self.erro,
+            "segundos": round((self.fim or time.time()) - self.inicio),
+        }
+
+
+# ----------------------------------------------------------------------------- projetos em disco
+def pasta_saida() -> Path:
+    return caminho(carregar().saida)
+
+
+def pasta_projeto(nome: str) -> Path:
+    p = (pasta_saida() / nome).resolve()
+    if p.parent != pasta_saida().resolve() or not p.is_dir():
+        raise HTTPException(404, "Projeto não encontrado")
+    return p
+
+
+def material_do_projeto(p: Path) -> Path | None:
+    for arq in sorted(p.iterdir()):
+        if arq.is_file() and arq.suffix.lower() in EXT_MATERIAL:
+            return arq
+    return None
+
+
+def ler(p: Path, padrao=None):
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return padrao
+
+
+def info_projeto(p: Path) -> dict:
+    plano = ler(p / "plano.json", {}) or {}
+    roteiros = sorted((p / "roteiros").glob("ep*.json"))
+    videos = sorted(v for v in (p / "videos").glob("*.mp4")) if (p / "videos").is_dir() else []
+    mat = material_do_projeto(p)
+    texto = p / "texto.txt"
+    return {
+        "nome": p.name,
+        "titulo": plano.get("titulo_serie") or p.name,
+        "material": mat.name if mat else "",
+        "caracteres": len(texto.read_text(encoding="utf-8")) if texto.exists() else None,
+        "episodios": len(plano.get("episodios", [])) or len(roteiros),
+        "roteiros": len(roteiros),
+        "videos": len(videos),
+        "alterado": max((f.stat().st_mtime for f in p.rglob("*") if f.is_file()), default=p.stat().st_mtime),
+    }
+
+
+def ep_da_pasta(p: Path, n: int) -> Path:
+    return p / f"ep{n:02d}"
+
+
+def invalidar_episodio(p: Path, n: int) -> None:
+    """Roteiro mudou: a narração, as legendas e o vídeo desse episódio precisam ser refeitos."""
+    ep = ep_da_pasta(p, n)
+    for nome in ("roteiro_tempos.json", "narracao.wav", "palavras.json", "legendas.ass"):
+        (ep / nome).unlink(missing_ok=True)
+    for v in (p / "videos").glob(f"{n:02d} - *.mp4"):
+        v.unlink(missing_ok=True)
+
+
+def apagar_videos(p: Path, so: set[int] | None) -> None:
+    for v in (p / "videos").glob("*.mp4"):
+        try:
+            n = int(v.name[:2])
+        except ValueError:
+            continue
+        if so is None or n in so:
+            v.unlink(missing_ok=True)
+
+
+def apagar_narracoes(p: Path, so: set[int] | None) -> None:
+    for ep in p.glob("ep[0-9][0-9]"):
+        n = int(ep.name[2:])
+        if so is None or n in so:
+            invalidar_episodio(p, n)
+
+
+# ----------------------------------------------------------------------------- sistema
+def info_gpu() -> dict | None:
+    try:
+        r = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.used,memory.total",
+                            "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=4,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        nome, usado, total = [x.strip() for x in r.stdout.strip().splitlines()[0].split(",")]
+        return {"nome": nome.replace("NVIDIA GeForce ", ""), "usado_mb": int(usado), "total_mb": int(total)}
+    except Exception:  # noqa: BLE001 - sem placa NVIDIA, sem nvidia-smi etc.
+        return None
+
+
+def modelos_ollama(url: str) -> tuple[bool, list[str]]:
+    try:
+        r = requests.get(f"{url.rstrip('/')}/api/tags", timeout=3)
+        r.raise_for_status()
+        return True, sorted(m["name"] for m in r.json().get("models", []))
+    except (requests.RequestException, ValueError):
+        return False, []
+
+
+def contar(pasta: Path, extensoes: set[str]) -> int:
+    return sum(1 for p in pasta.glob("*") if p.suffix.lower() in extensoes) if pasta.is_dir() else 0
+
+
+# ----------------------------------------------------------------------------- vozes e personalidades
+# Vêm de doomresume/vozes.py e doomresume/personalidades.py. Enquanto eles não existirem
+# (versão antiga), a tela mostra só as vozes do Kokoro e esconde as personalidades.
+def _modulo(nome: str):
+    try:
+        return importlib.import_module(f"doomresume.{nome}")
+    except ImportError:
+        return None
+
+
+def para_dict(obj) -> dict:
+    if obj is None:
+        return {}
+    if hasattr(obj, "para_dict"):
+        d = obj.para_dict()
+    elif dataclasses.is_dataclass(obj):
+        d = dataclasses.asdict(obj)
+    elif isinstance(obj, dict):
+        d = dict(obj)
+    else:
+        d = {k: v for k, v in vars(obj).items() if not k.startswith("_")}
+    for k, v in list(d.items()):
+        if isinstance(v, Path):
+            d[k] = str(v)
+    return d
+
+
+def lista_vozes_curta(cfg) -> list[dict]:
+    """Vozes que dá para escolher agora: as do banco (motor qwen) ou as fixas do Kokoro."""
+    V = _modulo("vozes")
+    if cfg.narracao.motor == "kokoro" or V is None:
+        return VOZES_KOKORO
+    if cfg.narracao.motor != "qwen":
+        return [{"id": cfg.narracao.voz, "nome": str(cfg.narracao.voz), "descricao": cfg.narracao.motor}]
+    try:
+        vozes = [para_dict(v) for v in V.listar()]
+    except Exception:  # noqa: BLE001 - banco de vozes com problema: cai no Kokoro
+        return VOZES_KOKORO
+    return [{"id": v.get("nome"), "nome": v.get("rotulo") or str(v.get("nome", "")).replace("_", " ").capitalize(),
+             "descricao": v.get("descricao", "")} for v in vozes]
+
+
+def info_voz(v) -> dict:
+    d = para_dict(v)
+    arq = getattr(v, "arquivo", None) or d.get("arquivo")
+    pronta = getattr(v, "pronta", None)
+    if pronta is None:
+        pronta = d.get("pronta", bool(arq and Path(arq).exists()))
+    return {
+        "nome": d.get("nome", ""), "descricao": d.get("descricao", ""), "genero": d.get("genero", ""),
+        "tags": list(d.get("tags", []) or []), "origem": d.get("origem", ""), "pronta": bool(pronta),
+        "audio": f"/api/vozes/{d.get('nome', '')}/referencia" if pronta else None,
+    }
+
+
+def normalizar_grupos(cat) -> list[dict]:
+    if isinstance(cat, dict):
+        cat = [{"nome": k, "tracos": v} for k, v in cat.items()]
+    grupos = []
+    for g in cat:
+        g = para_dict(g)
+        tracos = []
+        for tr in g.get("tracos") or g.get("itens") or []:
+            tr = para_dict(tr)
+            tracos.append({"id": tr.get("id"), "rotulo": tr.get("rotulo") or tr.get("nome") or tr.get("id"),
+                           "emoji": tr.get("emoji", ""), "descricao": tr.get("descricao", "")})
+        grupos.append({"id": g.get("id", ""), "nome": g.get("rotulo") or g.get("nome") or g.get("grupo") or "",
+                       "tracos": tracos})
+    return grupos
+
+
+def para_perfil(P, d: dict):
+    d = {k: v for k, v in d.items() if not k.startswith("_")}
+    Perfil = getattr(P, "Perfil", None)
+    return Perfil.de_dict(d) if Perfil is not None and hasattr(Perfil, "de_dict") else d
+
+
+def compilado(P, d: dict) -> dict:
+    r = P.compilar(para_perfil(P, d))
+    if isinstance(r, tuple):
+        r = dict(zip(("personalidade", "emocao", "velocidade"), r))
+    return para_dict(r)
+
+
+# ----------------------------------------------------------------------------- app
+def criar_app() -> FastAPI:
+    app = FastAPI(title="DoomResume", docs_url=None, redoc_url=None)
+    trabalho = Trabalho()
+    trava_amostra = threading.Lock()
+
+    @app.get("/")
+    def raiz():
+        return RedirectResponse("/index.html")
+
+    @app.get("/fonte-legenda.ttf")
+    def fonte_legenda():
+        return FileResponse(APP / "fontes" / "Anton-Regular.ttf", media_type="font/ttf")
+
+    @app.get("/api/sistema")
+    def sistema():
+        cfg = carregar()
+        ok, modelos = modelos_ollama(cfg.roteiro.url)
+        estilos = sorted(p.stem for p in (APP / "prompts" / "estilos").glob("*.md"))
+        pref = ler_preferencias()
+        r = cfg.roteiro
+        padrao = {
+            "perfil": r.get("perfil", "") or "", "instrucoes": r.get("instrucoes", "") or "",
+            "modelo": cfg.roteiro.modelo, "estilo": cfg.roteiro.estilo, "modo": cfg.roteiro.modo,
+            "episodios": cfg.roteiro.episodios, "voz": cfg.narracao.voz,
+            "velocidade": float(cfg.narracao.velocidade), "musica": bool(cfg.musica.ativado),
+        }
+        padrao.update({k: v for k, v in pref.items() if k in padrao})
+        return {
+            "ollama": ok, "modelos": modelos, "estilos": estilos, "vozes": lista_vozes_curta(cfg),
+            "motor_voz": cfg.narracao.motor, "gpu": info_gpu(),
+            "gameplay": contar(caminho(cfg.fundo.pasta), EXT_VIDEO),
+            "musicas": contar(caminho(cfg.musica.pasta), EXT_AUDIO),
+            "imagens": contar(caminho(cfg.imagens.pasta), {".png", ".jpg", ".jpeg", ".webp", ".gif"}),
+            "padrao": padrao, "pasta_saida": str(pasta_saida()),
+        }
+
+    @app.get("/api/projetos")
+    def projetos():
+        base = pasta_saida()
+        if not base.is_dir():
+            return []
+        lista = [info_projeto(p) for p in base.iterdir() if p.is_dir() and not p.name.startswith((".", "_"))]
+        return sorted(lista, key=lambda x: x["alterado"], reverse=True)
+
+    @app.post("/api/material")
+    async def enviar_material(request: Request):
+        nome = Path(unquote(request.headers.get("x-nome", ""))).name
+        ext = Path(nome).suffix.lower()
+        if ext not in EXT_MATERIAL:
+            raise HTTPException(400, "Use PDF, DOCX, TXT ou MD.")
+        dados = await request.body()
+        if not dados:
+            raise HTTPException(400, "Arquivo vazio.")
+        pasta = pasta_saida() / slug(Path(nome).stem)
+        pasta.mkdir(parents=True, exist_ok=True)
+        antigo = material_do_projeto(pasta)
+        if antigo and antigo.name != nome:
+            antigo.unlink()
+        (pasta / nome).write_bytes(dados)
+        info = info_projeto(pasta)
+        info["paginas"] = None
+        if ext == ".pdf":
+            try:
+                import pymupdf
+                with pymupdf.open(pasta / nome) as doc:
+                    info["paginas"] = doc.page_count
+                    if info["caracteres"] is None:
+                        info["caracteres"] = sum(len(pg.get_text()) for pg in doc)
+            except Exception:  # noqa: BLE001 - só informativo
+                pass
+        elif info["caracteres"] is None and ext in (".txt", ".md"):
+            info["caracteres"] = len(dados.decode("utf-8", "ignore"))
+        return info
+
+    @app.get("/api/projetos/{nome}")
+    def projeto(nome: str):
+        p = pasta_projeto(nome)
+        info = info_projeto(p)
+        plano = ler(p / "plano.json", {}) or {}
+        eps = []
+        for i, ep in enumerate(plano.get("episodios", []), 1):
+            rot = ler(p / "roteiros" / f"ep{i:02d}.json")
+            tempos = ler(ep_da_pasta(p, i) / "roteiro_tempos.json")
+            videos = list((p / "videos").glob(f"{i:02d} - *.mp4")) if (p / "videos").is_dir() else []
+            eps.append({
+                "numero": i, "titulo": (rot or ep).get("titulo", ep.get("titulo", "")),
+                "roteiro": rot, "duracao": tempos.get("duracao") if tempos else None,
+                "video": f"/arquivos/{nome}/videos/{videos[0].name}" if videos else None,
+                "capa": f"/api/projetos/{nome}/capa/{i}" if videos else None,
+            })
+        info["lista"] = eps
+        return info
+
+    @app.put("/api/projetos/{nome}/roteiros/{n}")
+    def salvar_roteiro(nome: str, n: int, dados: RoteiroEditado):
+        p = pasta_projeto(nome)
+        arq = p / "roteiros" / f"ep{n:02d}.json"
+        atual = ler(arq)
+        if not atual:
+            raise HTTPException(404, "Roteiro não encontrado")
+        falas = [{"texto": f.texto.strip(), "imagem": f.imagem.strip().lower()} for f in dados.falas if f.texto.strip()]
+        if not falas:
+            raise HTTPException(400, "O roteiro precisa de pelo menos uma fala.")
+        novo = Roteiro.de_dict({**atual, "titulo": dados.titulo.strip() or atual["titulo"], "falas": falas}).para_dict()
+        if novo != atual:
+            arq.write_text(json.dumps(novo, ensure_ascii=False, indent=2), encoding="utf-8")
+            invalidar_episodio(p, n)
+        return {"ok": True}
+
+    @app.post("/api/gerar")
+    def gerar(ped: Pedido):
+        p = pasta_projeto(ped.projeto)
+        mat = material_do_projeto(p)
+        if mat is None:
+            raise HTTPException(400, "Esse projeto não tem o arquivo do material.")
+        salvar_preferencias(ped.opcoes)
+        cfg = montar_config(ped.opcoes)
+        so = set(ped.episodios) if ped.episodios else None
+        refazer = ped.refazer if ped.refazer in ("tudo", "roteiro", "narracao", "video") else ""
+        # Refazer só alguns episódios: apaga o que precisa sair de novo e deixa o pipeline refazer.
+        if so and refazer == "narracao":
+            apagar_narracoes(p, so)
+            refazer = ""
+        elif so and refazer == "video":
+            apagar_videos(p, so)
+            refazer = ""
+        pipe_args = (cfg, mat, refazer, so)
+
+        def alvo():
+            pipe = PipelineDaTela(trabalho, *pipe_args)
+            pipe.pasta = p  # o projeto já existe com esse nome
+            pipe.rodar(ped.so_roteiro)
+
+        trabalho.iniciar(ped.projeto, "roteiro" if ped.so_roteiro else "videos", alvo)
+        return trabalho.resumo()
+
+    @app.get("/api/trabalho")
+    def ver_trabalho():
+        return trabalho.resumo()
+
+    @app.post("/api/trabalho/parar")
+    def parar():
+        trabalho.cancelar = True
+        return {"ok": True}
+
+    @app.get("/api/projetos/{nome}/capa/{n}")
+    def capa(nome: str, n: int):
+        p = pasta_projeto(nome)
+        videos = list((p / "videos").glob(f"{n:02d} - *.mp4"))
+        if not videos:
+            raise HTTPException(404)
+        destino = p / "videos" / ".capas" / f"{n:02d}.jpg"
+        if not destino.exists() or destino.stat().st_mtime < videos[0].stat().st_mtime:
+            destino.parent.mkdir(exist_ok=True)
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", "3", "-i", str(videos[0]), "-frames:v", "1",
+                            "-vf", "scale=360:-2", str(destino)], capture_output=True,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if not destino.exists():
+            raise HTTPException(404)
+        return FileResponse(destino, headers={"Cache-Control": "no-cache"})
+
+    @app.get("/arquivos/{nome}/{caminho_rel:path}")
+    def arquivo(nome: str, caminho_rel: str):
+        p = pasta_projeto(nome)
+        alvo = (p / caminho_rel).resolve()
+        if p not in alvo.parents or not alvo.is_file():
+            raise HTTPException(404)
+        return FileResponse(alvo)
+
+    @app.get("/api/atualizacao")
+    def ver_atualizacao():
+        """Há versão nova no GitHub? Só consulta, não muda nada."""
+        from .. import atualizacao
+        return atualizacao.verificar()
+
+    @app.post("/api/atualizacao")
+    def fazer_atualizacao():
+        if trabalho.estado == "rodando":
+            raise HTTPException(409, "Espere o trabalho atual terminar antes de atualizar.")
+        from .. import atualizacao
+        return atualizacao.atualizar()
+
+    @app.post("/api/reiniciar")
+    def reiniciar():
+        if trabalho.estado == "rodando":
+            raise HTTPException(409, "Espere o trabalho atual terminar antes de reiniciar.")
+        from .. import atualizacao
+        atualizacao.reiniciar()
+        threading.Timer(1.5, lambda: os._exit(0)).start()  # fecha esta janela depois de abrir a nova
+        return {"ok": True}
+
+    @app.post("/api/abrir-pasta")
+    def abrir_pasta(ab: Abrir):
+        alvo = pasta_saida()
+        if ab.projeto:
+            alvo = pasta_projeto(ab.projeto) / "videos"
+            if not alvo.is_dir():
+                alvo = alvo.parent
+        alvo.mkdir(parents=True, exist_ok=True)
+        if sys.platform == "win32":
+            os.startfile(str(alvo))  # noqa: S606 - abre o Explorer
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(alvo)])
+        else:
+            subprocess.Popen(["xdg-open", str(alvo)])
+        return {"ok": True}
+
+    @app.post("/api/voz/amostra")
+    def amostra(a: Amostra):
+        """Uma frase curta com a voz escolhida, pelo mesmo motor de narração dos vídeos."""
+        import hashlib
+
+        texto = (a.texto or "Fala galera! Hoje você vai aprender esse assunto em um minuto, "
+                 "sem enrolação nenhuma.").strip()[:300]
+        cfg = carregar({"narracao": {"voz": a.voz, "velocidade": float(a.velocidade),
+                                     **({"emocao": a.emocao} if a.emocao else {})}})
+        chave = hashlib.sha1(f"{cfg.narracao.motor}|{a.voz}|{a.velocidade:.2f}|{a.emocao}|{texto}".encode()).hexdigest()[:16]
+        pasta = RECURSOS / "modelos" / "amostras"
+        arq = pasta / f"{chave}.wav"
+        if not arq.exists():
+            if trabalho.estado == "rodando":
+                raise HTTPException(409, "Espere o trabalho atual terminar para ouvir uma voz nova.")
+            V = _modulo("vozes")
+            if cfg.narracao.motor == "qwen" and V is not None:
+                with trava_amostra:
+                    return FileResponse(V.amostra(a.voz, texto, a.emocao or None, cfg=cfg), media_type="audio/wav")
+            with trava_amostra:
+                import soundfile as sf
+
+                from ..tts import criar_motor
+                motor = criar_motor(cfg)
+                try:
+                    audio = motor.falar(texto)
+                finally:
+                    motor.liberar()
+                pasta.mkdir(parents=True, exist_ok=True)
+                sf.write(arq, audio, motor.taxa)
+        return FileResponse(arq, media_type="audio/wav")
+
+    @app.delete("/api/projetos/{nome}")
+    def apagar_projeto(nome: str):
+        p = pasta_projeto(nome)
+        if trabalho.estado == "rodando" and trabalho.projeto == nome:
+            raise HTTPException(409, "Esse projeto está gerando agora.")
+        shutil.rmtree(p)
+        return {"ok": True}
+
+    # ---- personalidades
+    @app.get("/api/personalidades")
+    def personalidades():
+        P = _modulo("personalidades")
+        if P is None:
+            return {"disponivel": False}
+        cat = P.catalogo_tracos()
+        emocoes = getattr(P, "catalogo_emocoes", None)
+        return {
+            "disponivel": True,
+            "grupos": normalizar_grupos(cat),
+            "emocoes": normalizar_grupos([{"nome": "", "tracos": emocoes()}])[0]["tracos"] if callable(emocoes) else None,
+            "prontos": [para_dict(p) for p in P.perfis_prontos()],
+            "meus": [para_dict(p) for p in P.perfis_usuario()],
+        }
+
+    @app.post("/api/personalidades/previa")
+    def previa_personalidade(perfil: dict):
+        P = _modulo("personalidades")
+        if P is None:
+            raise HTTPException(501, "Personalidades não instaladas")
+        return compilado(P, perfil)
+
+    @app.put("/api/personalidades")
+    def salvar_personalidade(perfil: dict):
+        P = _modulo("personalidades")
+        if P is None:
+            raise HTTPException(501, "Personalidades não instaladas")
+        if not str(perfil.get("nome", "")).strip():
+            raise HTTPException(400, "Dê um nome ao perfil.")
+        if not perfil.get("id"):
+            gerar = getattr(P, "gerar_id", None)
+            base = gerar(perfil["nome"]) if gerar else slug(perfil["nome"]).lower().replace(" ", "_") or "perfil"
+            existentes = {para_dict(p).get("id") for p in [*P.perfis_prontos(), *P.perfis_usuario()]}
+            perfil["id"], n = base, 2
+            while perfil["id"] in existentes:
+                perfil["id"], n = f"{base}_{n}", n + 1
+        try:
+            salvo = P.salvar_perfil(para_perfil(P, perfil))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        return para_dict(salvo) if salvo is not None else perfil
+
+    @app.delete("/api/personalidades/{pid}")
+    def apagar_personalidade(pid: str):
+        P = _modulo("personalidades")
+        if P is None:
+            raise HTTPException(501, "Personalidades não instaladas")
+        P.remover_perfil(pid)
+        return {"ok": True}
+
+    # ---- vozes
+    @app.get("/api/vozes")
+    def vozes():
+        V = _modulo("vozes")
+        if V is None:
+            return {"disponivel": False, "vozes": []}
+        lista = V.catalogo()
+        return {"disponivel": True, "vozes": [info_voz(v) for v in lista], "ativa": carregar().narracao.voz}
+
+    @app.get("/api/vozes/{nome}/referencia")
+    def referencia_voz(nome: str):
+        V = _modulo("vozes")
+        try:
+            v = V and V.obter(nome)
+        except Exception:  # noqa: BLE001 - voz que não existe
+            v = None
+        arq = v and (getattr(v, "arquivo", None) or para_dict(v).get("arquivo"))
+        if not arq or not Path(arq).is_file():
+            raise HTTPException(404)
+        return FileResponse(arq)
+
+    def _gpu_livre():
+        if trabalho.estado == "rodando":
+            raise HTTPException(409, "Espere o trabalho atual terminar: a placa de vídeo está ocupada.")
+
+    @app.post("/api/vozes/criar")
+    def criar_voz(dados: dict):
+        V = _modulo("vozes")
+        if V is None:
+            raise HTTPException(501, "Banco de vozes não instalado")
+        nome = re.sub(r"[^a-z0-9_]+", "_", slug(str(dados.get("nome", ""))).lower()).strip("_")
+        descricao = str(dados.get("descricao", "")).strip()
+        if not nome or not descricao:
+            raise HTTPException(400, "Preencha o nome e a descrição da voz.")
+        _gpu_livre()
+        with trava_amostra:
+            v = V.criar_por_descricao(nome, descricao, descricao=descricao[:120], cfg=carregar())
+        return info_voz(v) if v is not None else {"nome": nome}
+
+    @app.post("/api/vozes/clonar")
+    async def clonar_voz(request: Request):
+        V = _modulo("vozes")
+        if V is None:
+            raise HTTPException(501, "Banco de vozes não instalado")
+        nome = re.sub(r"[^a-z0-9_]+", "_", slug(unquote(request.headers.get("x-nome", ""))).lower()).strip("_")
+        ext = Path(unquote(request.headers.get("x-arquivo", "a.wav"))).suffix.lower() or ".wav"
+        if not nome:
+            raise HTTPException(400, "Dê um nome para a voz.")
+        if ext not in EXT_AUDIO:
+            raise HTTPException(400, "Use um áudio WAV, MP3, M4A, OGG ou FLAC.")
+        _gpu_livre()
+        dados = await request.body()
+        with tempfile.TemporaryDirectory() as tmp:
+            arq = Path(tmp) / f"gravacao{ext}"
+            arq.write_bytes(dados)
+
+            def clonar():
+                with trava_amostra:
+                    return V.clonar_gravacao(nome, arq, cfg=carregar())
+            import anyio
+            v = await anyio.to_thread.run_sync(clonar)
+        return info_voz(v) if v is not None else {"nome": nome}
+
+    @app.post("/api/vozes/{nome}/refazer")
+    def refazer_voz(nome: str):
+        V = _modulo("vozes")
+        if V is None:
+            raise HTTPException(501, "Banco de vozes não instalado")
+        _gpu_livre()
+        try:
+            v = V.obter(nome)
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(404, "Voz não encontrada") from e
+        if v.origem == "gravacao":
+            raise HTTPException(400, "Voz clonada de gravação: para refazer, clone de novo com outro áudio.")
+        with trava_amostra:
+            v = V.criar_por_descricao(v.nome, v.instrucao or v.descricao, v.descricao, v.genero, v.tags,
+                                      cfg=carregar(), texto=v.texto_referencia or V.TEXTO_REFERENCIA_PADRAO,
+                                      guardar_no_catalogo=False)
+        return info_voz(v)
+
+    @app.post("/api/vozes/criar-catalogo")
+    def criar_catalogo():
+        """Cria de uma vez todas as vozes do catálogo que ainda não existem (demora)."""
+        V = _modulo("vozes")
+        if V is None:
+            raise HTTPException(501, "Banco de vozes não instalado")
+
+        def alvo():
+            trabalho.etapa_atual = ""
+            V.criar_do_catalogo(cfg=carregar(), log=trabalho.registrar)
+
+        trabalho.iniciar("", "vozes", alvo)
+        return trabalho.resumo()
+
+    @app.delete("/api/vozes/{nome}")
+    def apagar_voz(nome: str):
+        V = _modulo("vozes")
+        if V is None:
+            raise HTTPException(501, "Banco de vozes não instalado")
+        V.remover(nome)
+        return {"ok": True}
+
+    app.mount("/", StaticFiles(directory=WEB), name="web")
+    return app
