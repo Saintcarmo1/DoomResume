@@ -8,6 +8,7 @@ Tudo roda no seu PC: um servidor local em 127.0.0.1 e a janela mostrando ele.
 from __future__ import annotations
 
 import argparse
+import os
 import socket
 import sys
 import threading
@@ -61,6 +62,12 @@ def main() -> int:
     ap.add_argument("--navegador", action="store_true", help="abre no navegador em vez da janela própria")
     ap.add_argument("--porta", type=int, default=8765)
     a = ap.parse_args()
+
+    from doomresume import instalacao
+    if instalacao.pendente():  # atualização que pediu bibliotecas novas e ainda não instalou
+        print("Bibliotecas da versão nova pendentes: abrindo a janela de instalação.")
+        instalacao.abrir_janela_de_instalacao(esperar_pid=os.getpid(), reabrir=True, motivo="atualizacao")
+        return 0
 
     import uvicorn
 

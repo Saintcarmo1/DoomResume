@@ -541,7 +541,10 @@ async function atualizarAgora() {
       S.reabrir = true;
       texto.textContent = "Reabrir agora";
       b.querySelector(".selo").textContent = "Pronto";
-      if (r.ok && confirm("Atualizado! Reabrir o DoomResume agora para usar a versão nova?")) await reabrir();
+      const pergunta = r.instalar
+        ? "Atualizado! A versão nova precisa de bibliotecas novas: ao reabrir, o DoomResume fecha, instala numa janela preta (uns minutos) e abre de novo sozinho.\n\nReabrir agora?"
+        : "Atualizado! Reabrir o DoomResume agora para usar a versão nova?";
+      if (r.ok && confirm(pergunta)) await reabrir();
     } else if (r.ok) {
       aviso("Você já está na versão mais nova.");
       b.hidden = true;

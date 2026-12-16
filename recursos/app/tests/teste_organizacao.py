@@ -162,7 +162,7 @@ def teste_atualizacao(tmp: Path) -> None:
     escrever(pc / "recursos" / "gameplay" / "meu.mp4", "seu arquivo")  # fora do git: não pode ser tocado
     gerar = pc / "recursos" / "app" / "gerar.py"
 
-    pasta_original, pip_original, versao_original = atualizacao.PASTA, atualizacao._python, atualizacao.__version__
+    pasta_original, versao_original = atualizacao.PASTA, atualizacao.__version__
     instalou: list[list[str]] = []
     try:
         atualizacao.PASTA = pc
@@ -199,23 +199,23 @@ def teste_atualizacao(tmp: Path) -> None:
         v = atualizacao.verificar()
         assert v["ultima"] == "0.10.0" and "Release sem notas" in v["novidades"], v
 
-        # requirements.txt mudou: instala (aqui um "pip" falso que só registra a chamada)
+        # requirements.txt mudou: o pip NÃO roda com o programa aberto (no Windows ele não troca
+        # arquivos em uso). Fica pendente, e o "Reabrir agora" abre a janela que instala.
         escrever(dev / "recursos" / "app" / "requirements.txt", "pyyaml\nnumpy\n")
         publicar(dev, "gerar.py", "v11", "Nova biblioteca", versao="0.11.0")
         from doomresume import instalacao
-        original_instalar = instalacao.instalar_requisitos
-
-        def instalar_falso(log, requisitos):  # o pip de verdade fica para o teste_instalacao
-            instalou.append(["pip", "install", "-r", str(requisitos)])
-            return True
-
-        instalacao.instalar_requisitos = instalar_falso
+        original = (instalacao.PENDENTE, instalacao.instalar_requisitos, instalacao.abrir_janela_de_instalacao)
+        instalacao.PENDENTE = tmp / "instalar_bibliotecas.pendente"
+        instalacao.instalar_requisitos = lambda *_a, **_k: instalou.append(["pip"]) or True
+        instalacao.abrir_janela_de_instalacao = lambda **kw: instalou.append(["janela", kw["motivo"]])
         try:
             r = atualizacao.atualizar(lambda *_: None)
+            assert r["ok"] and r["bibliotecas"] and r["instalar"] and r["versao"] == "0.11.0", r
+            assert instalacao.pendente() and instalou == [], instalou
+            atualizacao.reiniciar()
+            assert instalou == [["janela", "atualizacao"]], instalou
         finally:
-            instalacao.instalar_requisitos = original_instalar
-        assert r["ok"] and r["bibliotecas"] and r["versao"] == "0.11.0", r
-        assert instalou and instalou[0][-1].endswith("requirements.txt"), instalou
+            instalacao.PENDENTE, instalacao.instalar_requisitos, instalacao.abrir_janela_de_instalacao = original
         assert gerar.read_text() == "v11"
 
         # mudança local num arquivo do programa: não atualiza à força, explica
@@ -236,7 +236,7 @@ def teste_atualizacao(tmp: Path) -> None:
         v = atualizacao.verificar()
         assert not v["pode"] and v["motivo"], v
     finally:
-        atualizacao.PASTA, atualizacao._python, atualizacao.__version__ = pasta_original, pip_original, versao_original
+        atualizacao.PASTA, atualizacao.__version__ = pasta_original, versao_original
     print("OK atualização (só releases, notas, pip só quando precisa, não força)")
 
 
