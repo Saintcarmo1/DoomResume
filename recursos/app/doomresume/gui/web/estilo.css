@@ -64,6 +64,15 @@ button:disabled { opacity: .45; cursor: default; }
 .status { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 11px; color: var(--tx2); }
 .luz { width: 7px; height: 7px; border-radius: 50%; background: var(--erro); flex-shrink: 0; }
 .luz.ok { background: var(--ok); }
+.versao {
+  display: flex; align-items: center; gap: 6px; width: 100%; padding: 2px 12px 6px; border: 0; background: transparent;
+  font-size: 11px; color: var(--tx2); text-align: left; cursor: pointer; white-space: nowrap;
+}
+.versao-acao { color: var(--acc-forte); font-weight: 600; }
+:root.escuro .versao-acao { color: var(--acc); }
+.versao:hover .versao-acao { text-decoration: underline; }
+.versao:disabled { cursor: default; }
+.versao:disabled .versao-acao { color: var(--tx2); text-decoration: none; }
 
 /* área principal */
 .principal { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--win); }

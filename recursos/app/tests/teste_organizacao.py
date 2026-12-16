@@ -133,6 +133,20 @@ def git(pasta: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=pasta, check=True, capture_output=True, text=True).stdout
 
 
+def publicar(dev: Path, arquivo: str, conteudo: str, mensagem: str, versao: str = "", notas: str = "") -> None:
+    """Um commit no main do "GitHub"; com versao, também publica a release (tag vX.Y.Z)."""
+    escrever(dev / "recursos" / "app" / arquivo, conteudo)
+    git(dev, "add", ".")
+    git(dev, "commit", "-q", "-m", mensagem)
+    git(dev, "push", "-q", "origin", "HEAD:main")
+    if versao:
+        if notas:
+            git(dev, "tag", "-a", f"v{versao}", "-m", f"DoomResume {versao}\n\n{notas}")
+        else:
+            git(dev, "tag", f"v{versao}")
+        git(dev, "push", "-q", "origin", f"v{versao}")
+
+
 def teste_atualizacao(tmp: Path) -> None:
     os.environ.update(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
     tmp.mkdir(parents=True, exist_ok=True)
@@ -141,45 +155,54 @@ def teste_atualizacao(tmp: Path) -> None:
     dev = tmp / "dev"
     git(tmp, "clone", "-q", str(github), str(dev))
     escrever(dev / "recursos" / "app" / "requirements.txt", "pyyaml\n")
-    escrever(dev / "recursos" / "app" / "gerar.py", "v1")
-    git(dev, "add", ".")
-    git(dev, "commit", "-q", "-m", "v1")
-    git(dev, "push", "-q", "origin", "HEAD:main")
+    publicar(dev, "gerar.py", "v1", "v1", versao="0.2.0")
 
     pc = tmp / "pc"
     git(tmp, "clone", "-q", str(github), str(pc))
     escrever(pc / "recursos" / "gameplay" / "meu.mp4", "seu arquivo")  # fora do git: não pode ser tocado
+    gerar = pc / "recursos" / "app" / "gerar.py"
 
-    pasta_original, pip_original = atualizacao.PASTA, atualizacao._python
+    pasta_original, pip_original, versao_original = atualizacao.PASTA, atualizacao._python, atualizacao.__version__
     instalou: list[list[str]] = []
     try:
         atualizacao.PASTA = pc
+        atualizacao.__version__ = "0.2.0"
+        v = atualizacao.verificar()
+        assert v["pode"] and not v["nova"] and v["versao"] == "0.2.0", v
+
+        # trabalho em andamento no main, sem release: não oferece atualização
+        publicar(dev, "gerar.py", "v2-meio", "Vozes pela metade")
         v = atualizacao.verificar()
         assert v["pode"] and not v["nova"], v
+        r = atualizacao.atualizar(lambda *_: None)
+        assert r["ok"] and not r["reiniciar"] and gerar.read_text() == "v1", r
 
-        escrever(dev / "recursos" / "app" / "gerar.py", "v2")
-        git(dev, "commit", "-qam", "Melhora as legendas")
-        git(dev, "push", "-q", "origin", "HEAD:main")
+        # release publicada com notas: oferece, mostra as notas, e verificar não muda nada
+        publicar(dev, "gerar.py", "v2", "Termina as vozes", versao="0.3.0",
+                 notas="- Pacote de vozes novo\n- Botão de procurar atualizações")
         v = atualizacao.verificar()
-        assert v["nova"] and v["novidades"] == ["Melhora as legendas"], v
-        assert (pc / "recursos" / "app" / "gerar.py").read_text() == "v1", "verificar não muda nada"
+        assert v["nova"] and v["ultima"] == "0.3.0", v
+        assert v["novidades"] == ["Pacote de vozes novo", "Botão de procurar atualizações"], v
+        assert gerar.read_text() == "v1", "verificar não muda nada"
 
-        # sem mudança no requirements.txt: não chama o pip
+        # atualizar vai até a release (sem pip, a lista de bibliotecas não mudou)
         r = atualizacao.atualizar(lambda *_: None)
-        assert r["ok"] and r["reiniciar"] and not r["bibliotecas"], r
-        assert (pc / "recursos" / "app" / "gerar.py").read_text() == "v2"
+        assert r["ok"] and r["reiniciar"] and not r["bibliotecas"] and r["versao"] == "0.3.0", r
+        assert gerar.read_text() == "v2"
         assert (pc / "recursos" / "gameplay" / "meu.mp4").read_text() == "seu arquivo"
+        atualizacao.__version__ = "0.3.0"
+        assert not atualizacao.verificar()["nova"]
 
-        # nada novo: não pede para reabrir
-        r = atualizacao.atualizar(lambda *_: None)
-        assert r["ok"] and not r["reiniciar"], r
+        # a 0.10.0 é mais nova que a 0.9.0 (comparação por número, não por texto)
+        publicar(dev, "gerar.py", "v9", "v9", versao="0.9.0")
+        publicar(dev, "gerar.py", "v10", "Release sem notas", versao="0.10.0")
+        v = atualizacao.verificar()
+        assert v["ultima"] == "0.10.0" and "Release sem notas" in v["novidades"], v
 
         # requirements.txt mudou: instala (aqui um "pip" falso que só registra a chamada)
         escrever(dev / "recursos" / "app" / "requirements.txt", "pyyaml\nnumpy\n")
-        git(dev, "commit", "-qam", "Nova biblioteca")
-        git(dev, "push", "-q", "origin", "HEAD:main")
-        falso = escrever(tmp / "pip_falso.py", "import sys, json, pathlib\n"
-                         f"pathlib.Path({str(tmp / 'pip.json')!r}).write_text(json.dumps(sys.argv))\n")
+        publicar(dev, "gerar.py", "v11", "Nova biblioteca", versao="0.11.0")
+        falso = escrever(tmp / "pip_falso.py", "import sys\n")
         atualizacao._python = lambda: sys.executable
         original_run = subprocess.run
 
@@ -194,17 +217,21 @@ def teste_atualizacao(tmp: Path) -> None:
             r = atualizacao.atualizar(lambda *_: None)
         finally:
             atualizacao.subprocess.run = original_run
-        assert r["ok"] and r["bibliotecas"], r
+        assert r["ok"] and r["bibliotecas"] and r["versao"] == "0.11.0", r
         assert instalou and instalou[0][-1].endswith("requirements.txt"), instalou
+        assert gerar.read_text() == "v11"
 
         # mudança local num arquivo do programa: não atualiza à força, explica
-        escrever(dev / "recursos" / "app" / "gerar.py", "v3")
-        git(dev, "commit", "-qam", "v3")
-        git(dev, "push", "-q", "origin", "HEAD:main")
-        escrever(pc / "recursos" / "app" / "gerar.py", "mexi aqui")
+        publicar(dev, "gerar.py", "v12", "v12", versao="0.12.0")
+        escrever(gerar, "mexi aqui")
         r = atualizacao.atualizar(lambda *_: None)
         assert not r["ok"] and "erro" in r, r
-        assert (pc / "recursos" / "app" / "gerar.py").read_text() == "mexi aqui"
+        assert gerar.read_text() == "mexi aqui"
+
+        # sem conexão com o GitHub
+        git(pc, "remote", "set-url", "origin", str(tmp / "nao_existe.git"))
+        v = atualizacao.verificar()
+        assert not v["pode"] and "conexão" in v["motivo"], v
 
         # pasta que não é um clone git
         atualizacao.PASTA = tmp / "sem_git"
@@ -212,8 +239,8 @@ def teste_atualizacao(tmp: Path) -> None:
         v = atualizacao.verificar()
         assert not v["pode"] and v["motivo"], v
     finally:
-        atualizacao.PASTA, atualizacao._python = pasta_original, pip_original
-    print("OK atualização (verificar, baixar, pip só quando precisa, não força)")
+        atualizacao.PASTA, atualizacao._python, atualizacao.__version__ = pasta_original, pip_original, versao_original
+    print("OK atualização (só releases, notas, pip só quando precisa, não força)")
 
 
 def main() -> None:

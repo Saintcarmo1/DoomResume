@@ -52,7 +52,7 @@ O código fica no repositório privado do GitHub. Instale o Git (`winget install
 ```
 git clone https://github.com/Saintcarmo1/doomstudy F:\Programas\doomstudy
 ```
-(O navegador pede login no GitHub na primeira vez.) Depois disso, as atualizações vêm pelo botão **Atualizar** dentro do programa (ou `git pull` na pasta).
+(O navegador pede login no GitHub na primeira vez.) Depois disso, as versões novas chegam pelo botão **Atualizar** dentro do programa. (Um `git pull` na pasta também funciona, mas traz junto o que ainda está em desenvolvimento.)
 
 ## 6. Bibliotecas do Python
 **Feche e abra o PowerShell de novo** (para ele enxergar o Python e o FFmpeg) e rode, um por vez:

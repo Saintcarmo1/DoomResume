@@ -434,6 +434,7 @@ function ligar() {
   };
   $("#abrir-saida").onclick = () => enviarJSON("/api/abrir-pasta", "POST", {}).catch((e) => aviso(e.message, true));
   $("#atualizar").onclick = atualizarAgora;
+  $("#versao").onclick = () => verificarAtualizacao(true);
 
   const zona = $("#soltar");
   ["dragenter", "dragover"].forEach((n) => zona.addEventListener(n, (e) => { e.preventDefault(); zona.classList.add("arrastando"); }));
@@ -499,12 +500,26 @@ async function iniciar() {
 }
 
 // ------------------------------------------------------------------ atualização
-async function verificarAtualizacao() {
-  if (S.atualizando) return;
+async function verificarAtualizacao(manual = false) {
+  if (S.atualizando || S.reabrir) return;
+  const botao = $("#versao"), acao = $("#versao-acao");
+  if (manual) { botao.disabled = true; acao.textContent = "Procurando…"; }
   try {
-    S.atualizacao = await api("/api/atualizacao");
-    $("#atualizar").hidden = !S.atualizacao.nova;
-  } catch (_) { /* sem internet agora: tenta de novo mais tarde */ }
+    const a = (S.atualizacao = await api("/api/atualizacao"));
+    $("#versao-num").textContent = `v${a.versao}`;
+    $("#atualizar").hidden = !a.nova;
+    if (a.nova) {
+      $("#atualizar .selo").textContent = `v${a.ultima}`;
+      if (manual) aviso(`Versão ${a.ultima} disponível. Clique em Atualizar.`);
+    } else if (manual) {
+      aviso(a.pode ? `Você já está na versão mais nova (${a.versao}).` : a.motivo, !a.pode);
+    }
+  } catch (e) {
+    if (manual) aviso(e.message, true);
+  } finally {
+    botao.disabled = false;
+    acao.textContent = "Procurar atualizações";
+  }
 }
 
 async function atualizarAgora() {
@@ -513,7 +528,8 @@ async function atualizarAgora() {
   if (S.reabrir) return reabrir();
   if (S.trabalho && S.trabalho.estado === "rodando") return aviso("Espere o trabalho atual terminar antes de atualizar.", true);
   const novidades = ((S.atualizacao && S.atualizacao.novidades) || []).map((n) => "• " + n).join("\n");
-  if (!confirm(`Tem versão nova do DoomResume.\n\n${novidades}\n\nBaixar agora? Só o código muda: vídeos, vozes, modelos e suas configurações ficam como estão.`)) return;
+  const nova = S.atualizacao && S.atualizacao.ultima ? ` ${S.atualizacao.ultima}` : "";
+  if (!confirm(`DoomResume${nova} disponível.\n\n${novidades}\n\nBaixar agora? Só o código muda: vídeos, vozes, modelos e suas configurações ficam como estão.`)) return;
   S.atualizando = true;
   b.disabled = true;
   texto.textContent = "Atualizando…";
