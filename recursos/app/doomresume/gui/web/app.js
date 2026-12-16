@@ -150,6 +150,17 @@ function desenharOpcoes() {
       `<option value="${esc(v.id)}" ${v.id === op.voz ? "selected" : ""} title="${esc(v.descricao)}">${esc(v.nome)}</option>`).join("")}</select>`;
     $("#voz-lista").onchange = (e) => (op.voz = e.target.value);
   }
+  // diálogo: duas pessoas (quem explica usa a Voz acima; quem pergunta, a voz abaixo)
+  op.formato = op.formato === "dialogo" ? "dialogo" : "narrador";
+  pilulas($("#formatos"), [["narrador", "Um narrador"], ["dialogo", "Diálogo (professor e aluno)"]], op.formato, (v) => { op.formato = v; desenharOpcoes(); });
+  $("#linha-voz-b").hidden = op.formato !== "dialogo";
+  if (s.vozes.length && !s.vozes.some((v) => v.id === op.voz_dialogo)) op.voz_dialogo = (s.vozes.find((v) => v.id !== op.voz) || s.vozes[0]).id;
+  $("#voz-b").innerHTML = s.vozes.length
+    ? s.vozes.map((v) => `<option value="${esc(v.id)}" ${v.id === op.voz_dialogo ? "selected" : ""}>${esc(v.nome)}</option>`).join("")
+    : `<option value="">Voz reserva (Kokoro)</option>`;
+  op.quiz = op.quiz !== false;
+  $("#quiz").classList.toggle("on", op.quiz);
+  $("#quiz").setAttribute("aria-checked", String(op.quiz));
   desenharSelectPerfil();
   if (document.activeElement !== $("#instrucoes")) $("#instrucoes").value = op.instrucoes || "";
   const n = parseInt(op.episodios, 10);
@@ -168,7 +179,8 @@ function desenharOpcoes() {
 function desenharResumoAvancadas() {
   const op = S.op, n = parseInt(op.episodios, 10);
   const formato = op.modo === "unico" ? "vídeo único" : n > 0 ? `série de ${n} vídeo${n > 1 ? "s" : ""}` : "série automática";
-  $("#avancadas-resumo").textContent = [op.modelo, formato, op.musica ? "com música" : "sem música"].join(" · ");
+  $("#avancadas-resumo").textContent = [op.modelo, formato, op.formato === "dialogo" ? "diálogo" : "",
+    op.quiz === false ? "" : "com quiz", op.musica ? "com música" : "sem música"].filter(Boolean).join(" · ");
 }
 
 // Com uma personalidade escolhida, a velocidade (e talvez a voz) vêm dela: a tela mostra isso
@@ -226,12 +238,14 @@ function mostrarArquivo() {
   $("#gerar-direto").disabled = $("#escrever").disabled = !tem;
   if (tem) {
     const ext = info.material.split(".").pop();
-    $("#ext-arquivo").textContent = ext;
-    $("#ext-arquivo").style.background = { pdf: "#E5484D", docx: "#2F6FDB" }[ext.toLowerCase()] || "#6E6D78";
-    $("#nome-arquivo").textContent = info.material;
+    const fotos = ext.toLowerCase() === "fotos";
+    $("#ext-arquivo").textContent = fotos ? "📷" : ext;
+    $("#ext-arquivo").style.background = { pdf: "#E5484D", docx: "#2F6FDB", pptx: "#D24726", fotos: "#2E9E57" }[ext.toLowerCase()] || "#6E6D78";
+    $("#nome-arquivo").textContent = fotos ? `Fotos: ${info.titulo || info.nome}` : info.material;
     const partes = [];
-    if (info.paginas) partes.push(`${info.paginas} página${info.paginas > 1 ? "s" : ""}`);
-    if (info.caracteres) partes.push(`${Math.round(info.caracteres / 1000)} mil caracteres`);
+    if (info.fotos) partes.push(`${info.fotos} foto${info.fotos > 1 ? "s" : ""} (o texto é lido na hora dos roteiros)`);
+    else if (info.paginas) partes.push(`${info.paginas} página${info.paginas > 1 ? "s" : ""}`);
+    if (info.caracteres) partes.push(info.caracteres < 1000 ? `${info.caracteres} caracteres` : `${Math.round(info.caracteres / 1000)} mil caracteres`);
     if (info.roteiros) partes.push(`${info.roteiros} roteiro${info.roteiros > 1 ? "s" : ""} já escrito${info.roteiros > 1 ? "s" : ""}`);
     $("#info-arquivo").textContent = partes.join(" · ");
   }
@@ -252,16 +266,60 @@ function desenharEstimativa() {
     + (S.sistema.gameplay ? "" : `<br><span class="dica alerta">Coloque pelo menos um vídeo em recursos/gameplay antes de gerar os vídeos.</span>`);
 }
 
+const EXT_FOTOS = ["jpg", "jpeg", "png", "webp"];
+const ehFoto = (a) => EXT_FOTOS.includes(a.name.split(".").pop().toLowerCase());
+
 function soltouMateriais(arquivos) {
   if (!arquivos || !arquivos.length) return;
-  if (arquivos.length > 1) return enfileirarVarios(arquivos);
-  enviarArquivo(arquivos[0]);
+  const lista = [...arquivos];
+  const fotos = lista.filter(ehFoto);
+  // fotos de caderno: várias fotos viram UM material (as páginas, na ordem)
+  if (fotos.length && fotos.length === lista.length) return enviarFotos(fotos);
+  if (lista.length > 1) return enfileirarVarios(lista.filter((a) => !ehFoto(a)));
+  enviarArquivo(lista[0]);
+}
+
+async function enviarFotos(fotos) {
+  fotos.sort((a, b) => a.name.localeCompare(b.name, "pt", { numeric: true }));
+  if (fotos.length > 1 && !confirm(`Juntar as ${fotos.length} fotos num material só, nesta ordem?\n\n${fotos.map((f) => "• " + f.name).join("\n")}\n\nO texto delas é lido por uma IA de visão quando você mandar escrever os roteiros.`)) return;
+  let projeto = "";
+  try {
+    for (const [k, f] of fotos.entries()) {
+      aviso(`Enviando foto ${k + 1} de ${fotos.length}…`);
+      const h = { "X-Nome": encodeURIComponent(f.name) };
+      if (projeto) h["X-Juntar"] = encodeURIComponent(projeto);
+      S.upload = await api("/api/material", { method: "POST", headers: h, body: f });
+      projeto = S.upload.nome;
+    }
+    await carregarProjeto(projeto);
+    await carregarProjetos();
+    mostrarArquivo();
+    aviso(`${fotos.length} foto${fotos.length > 1 ? "s prontas" : " pronta"}. O texto é lido na hora de escrever os roteiros (precisa do modelo de visão: veja Verificar o PC).`);
+  } catch (e) { aviso(e.message, true); }
+}
+
+async function enviarLink(ev) {
+  ev.preventDefault();
+  const url = $("#link-material").value.trim();
+  if (!url) return;
+  const b = $("#link-enviar");
+  b.disabled = true; b.textContent = "Lendo a página…";
+  try {
+    S.upload = await enviarJSON("/api/material/link", "POST", { url });
+    await carregarProjeto(S.upload.nome);
+    await carregarProjetos();
+    mostrarArquivo();
+    $("#link-material").value = "";
+    aviso("Página lida. Agora é só escolher as opções.");
+  } catch (e) { aviso(e.message, true); }
+  b.disabled = false; b.textContent = "Usar link";
 }
 
 async function enviarArquivo(arq) {
   if (!arq) return;
   const ext = arq.name.split(".").pop().toLowerCase();
-  if (!["pdf", "docx", "txt", "md"].includes(ext)) return aviso("Use um arquivo PDF, DOCX, TXT ou MD.", true);
+  if (EXT_FOTOS.includes(ext)) return enviarFotos([arq]);
+  if (!["pdf", "docx", "pptx", "txt", "md"].includes(ext)) return aviso("Use um arquivo PDF, Word, PowerPoint, TXT, MD ou fotos.", true);
   aviso(`Enviando ${arq.name}…`);
   try {
     S.upload = await api("/api/material", { method: "POST", headers: { "X-Nome": encodeURIComponent(arq.name) }, body: arq });
@@ -292,8 +350,8 @@ async function gerar({ soRoteiro = false, refazer = "", episodios = null, opcoes
 
 // Vários materiais de uma vez: envia todos e põe cada um na fila com as opções atuais (Gerar rápido).
 async function enfileirarVarios(arquivos) {
-  const validos = [...arquivos].filter((a) => ["pdf", "docx", "txt", "md"].includes(a.name.split(".").pop().toLowerCase()));
-  if (!validos.length) return aviso("Use arquivos PDF, DOCX, TXT ou MD.", true);
+  const validos = [...arquivos].filter((a) => ["pdf", "docx", "pptx", "txt", "md"].includes(a.name.split(".").pop().toLowerCase()));
+  if (!validos.length) return aviso("Use arquivos PDF, DOCX, PPTX, TXT ou MD (fotos vão sozinhas, juntas num material).", true);
   if (!S.sistema.ollama) return aviso("O Ollama não está respondendo. Abra o Ollama e tente de novo.", true);
   if (!confirm(`Gerar os vídeos de ${validos.length} materiais, um depois do outro, com as opções que estão na tela?\n\n${validos.map((a) => "• " + a.name).join("\n")}\n\nVocê pode fechar esta tela e fazer outra coisa: eu aviso quando cada um ficar pronto.`)) return;
   let ok = 0;
@@ -690,7 +748,13 @@ function desenharRoteiros() {
   const ep = lista.find((e) => e.numero === S.ep);
   // O rascunho vem do disco, a não ser que ainda tenha alteração esperando para ser salva.
   if (!timerSalvar || R.ep !== ep.numero || R.projeto !== S.projeto) {
-    R.rascunho = { titulo: ep.roteiro.titulo, falas: ep.roteiro.falas.map((f) => ({ texto: f.texto, imagem: f.imagem || "" })) };
+    R.rascunho = {
+      titulo: ep.roteiro.titulo, formato: ep.roteiro.formato || "narrador",
+      falas: ep.roteiro.falas.map((f) => ({ texto: f.texto, imagem: f.imagem || "", quem: f.quem || "" })),
+      quiz: ep.roteiro.quiz ? JSON.parse(JSON.stringify(ep.roteiro.quiz)) : null,
+      ganchos: ep.roteiro.ganchos || [], titulos: ep.roteiro.titulos || [],
+    };
+    R.checagem = null;
     R.ep = ep.numero;
     R.projeto = S.projeto;
   }
@@ -705,9 +769,12 @@ function desenharFalas() {
   const falas = R.rascunho.falas;
   if (R.aba === "texto") {
     $("#resumo-imagens").hidden = true;
-    $("#falas").innerHTML = falas.map(linhaTexto).join("") +
-      `<button class="btn peq" id="mais-fala" style="align-self: flex-start; border-style: dashed">+ Adicionar fala</button>`;
+    $("#falas").innerHTML = sugestoes() + falas.map(linhaTexto).join("") +
+      `<div class="falas-pe"><button class="btn peq" id="mais-fala" style="border-style: dashed">+ Adicionar fala</button>
+       <button class="btn peq" id="conferir" title="Procura no material as palavras de cada fala: o que não aparece lá pode ter sido inventado">Conferir com o material</button></div>` +
+      editorQuiz();
     ligarTexto();
+    ligarExtras();
   } else {
     $("#resumo-imagens").hidden = false;
     $("#falas").innerHTML = falas.map(linhaImagem).join("") || `<div class="dica">Esse roteiro ainda não tem falas.</div>`;
@@ -718,9 +785,14 @@ function desenharFalas() {
 
 // ---- aba Texto
 function linhaTexto(f, i) {
-  return `<div class="fala" data-i="${i}"><span class="alca" title="Arraste para mudar a ordem (ou Alt + setas)" aria-hidden="true">⠿</span>
+  const dialogo = R.rascunho.formato === "dialogo";
+  const chk = R.checagem && R.checagem[i];
+  const suspeita = chk && chk.termos.length;
+  return `<div class="fala${suspeita ? " suspeita" : ""}" data-i="${i}"><span class="alca" title="Arraste para mudar a ordem (ou Alt + setas)" aria-hidden="true">⠿</span>
     <span class="num">${i + 1}</span>
-    <textarea rows="1" aria-label="Fala ${i + 1}" placeholder="Escreva a fala…">${esc(f.texto)}</textarea>
+    ${dialogo ? `<button class="quem q-${f.quem === "b" ? "b" : "a"}" data-quem title="Quem fala: clique para trocar">${f.quem === "b" ? "ALUNO" : "PROF"}</button>` : ""}
+    <div class="fala-corpo"><textarea rows="1" aria-label="Fala ${i + 1}" placeholder="Escreva a fala…">${esc(f.texto)}</textarea>
+    ${suspeita ? `<div class="aviso-checagem">⚠ Não aparece no material: <b>${chk.termos.map(esc).join(", ")}</b>. Confira se é só uma comparação ou se o modelo inventou.</div>` : ""}</div>
     ${f.imagem ? `<button class="tag-img" data-ver-img title="Imagem desta fala: veja e troque na aba Imagens">🖼 ${esc(f.imagem)}</button>` : ""}
     <button class="ouvir-fala" aria-label="Ouvir a fala ${i + 1}" title="Ouvir esta fala com a voz escolhida">${ICONE_PLAY}</button>
     <button class="tirar" aria-label="Apagar fala ${i + 1}" title="Apagar fala">✕</button></div>`;
@@ -742,6 +814,8 @@ function ligarTexto() {
     const i = +d.dataset.i, t = d.querySelector("textarea");
     ajustarAltura(t);
     t.oninput = () => { R.rascunho.falas[i].texto = t.value; ajustarAltura(t); agendarSalvar(); };
+    const quem = d.querySelector("[data-quem]");
+    if (quem) quem.onclick = () => { const f = R.rascunho.falas[i]; f.quem = f.quem === "b" ? "a" : "b"; agendarSalvar(); desenharFalas(); };
     t.onkeydown = (e) => {
       if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
       e.preventDefault();
@@ -777,11 +851,65 @@ function ligarTexto() {
     };
   });
   $("#mais-fala").onclick = () => {
-    R.rascunho.falas.push({ texto: "", imagem: "" });
+    const ult = R.rascunho.falas[R.rascunho.falas.length - 1];
+    R.rascunho.falas.push({ texto: "", imagem: "", quem: R.rascunho.formato === "dialogo" ? (ult && ult.quem === "a" ? "b" : "a") : "" });
     desenharFalas();
     const ts = document.querySelectorAll("#falas textarea");
     ts[ts.length - 1].focus();
   };
+}
+
+// Opções de gancho (primeira fala) e de título que o roteirista sugeriu: um clique troca.
+function sugestoes() {
+  const rs = R.rascunho, partes = [];
+  const chips = (lista, atual, tipo) => lista.map((t, k) => `<button class="chip-sug${t === atual ? " on" : ""}" data-sug="${tipo}" data-k="${k}" title="${esc(t)}">${esc(t)}</button>`).join("");
+  if (rs.titulos.length > 1) partes.push(`<div class="sug"><span class="dica">Títulos:</span>${chips(rs.titulos, rs.titulo, "titulo")}</div>`);
+  if (rs.ganchos.length > 1) partes.push(`<div class="sug"><span class="dica">Ganchos para abrir:</span>${chips(rs.ganchos, rs.falas[0] && rs.falas[0].texto, "gancho")}</div>`);
+  return partes.length ? `<div class="sugestoes">${partes.join("")}</div>` : "";
+}
+
+function editorQuiz() {
+  const q = R.rascunho.quiz;
+  if (!q) return `<div class="quiz-editor vazio"><span class="dica">Sem quiz no fim deste vídeo.</span><button class="btn peq" id="quiz-criar">+ Criar quiz</button></div>`;
+  return `<div class="quiz-editor"><div class="quiz-cab"><strong>Quiz no fim do vídeo</strong><span class="dica">marque a resposta certa</span>
+      <button class="btn peq" id="quiz-tirar">Tirar quiz</button></div>
+    <input class="campo" id="quiz-pergunta" value="${esc(q.pergunta)}" placeholder="Pergunta" aria-label="Pergunta do quiz">
+    ${q.opcoes.map((o, k) => `<label class="quiz-op"><input type="radio" name="quiz-certa" value="${k}" ${k === q.correta ? "checked" : ""} aria-label="Opção ${"ABC"[k]} é a certa">
+      <b>${"ABC"[k]}</b><input class="campo" data-op="${k}" value="${esc(o)}" placeholder="Opção ${"ABC"[k]}"></label>`).join("")}</div>`;
+}
+
+function ligarExtras() {
+  document.querySelectorAll("[data-sug]").forEach((b) => (b.onclick = () => {
+    const rs = R.rascunho, k = +b.dataset.k;
+    if (b.dataset.sug === "titulo") { rs.titulo = rs.titulos[k]; $("#ep-titulo").value = rs.titulo; }
+    else if (rs.falas.length) rs.falas[0].texto = rs.ganchos[k];
+    else rs.falas.push({ texto: rs.ganchos[k], imagem: "", quem: rs.formato === "dialogo" ? "a" : "" });
+    agendarSalvar(); desenharFalas();
+  }));
+  const criar = $("#quiz-criar");
+  if (criar) criar.onclick = () => { R.rascunho.quiz = { pergunta: "", opcoes: ["", "", ""], correta: 0 }; desenharFalas(); $("#quiz-pergunta").focus(); };
+  const tirar = $("#quiz-tirar");
+  if (tirar) tirar.onclick = () => { R.rascunho.quiz = null; agendarSalvar(); desenharFalas(); };
+  const q = R.rascunho.quiz;
+  if (q) {
+    $("#quiz-pergunta").oninput = (e) => { q.pergunta = e.target.value; agendarSalvar(); };
+    document.querySelectorAll("[data-op]").forEach((c) => (c.oninput = () => { q.opcoes[+c.dataset.op] = c.value; agendarSalvar(); }));
+    document.querySelectorAll("[name=quiz-certa]").forEach((c) => (c.onchange = () => { q.correta = +c.value; agendarSalvar(); }));
+  }
+  $("#conferir").onclick = conferirMaterial;
+}
+
+async function conferirMaterial() {
+  const b = $("#conferir");
+  b.disabled = true; b.textContent = "Conferindo…";
+  try {
+    const d = await enviarJSON(`/api/projetos/${encodeURIComponent(S.projeto)}/checagem`, "POST",
+      { falas: R.rascunho.falas.map((f) => f.texto) });
+    R.checagem = d.falas;
+    const n = d.falas.filter((f) => f.termos.length).length;
+    aviso(n ? `${n} fala${n > 1 ? "s têm" : " tem"} palavras que não aparecem no material. Elas estão marcadas.` : "Tudo o que o roteiro fala aparece no material.");
+    desenharFalas();
+  } catch (e) { aviso(e.message, true); b.disabled = false; b.textContent = "Conferir com o material"; }
 }
 
 function limparAlvos() { document.querySelectorAll(".alvo-antes, .alvo-depois").forEach((x) => x.classList.remove("alvo-antes", "alvo-depois")); }
@@ -889,14 +1017,18 @@ async function salvarAgora() {
   if (!timerSalvar) return;
   clearTimeout(timerSalvar);
   timerSalvar = null;
-  const falas = R.rascunho.falas.map((f) => ({ texto: f.texto, imagem: chaveImg(f.imagem) })).filter((f) => f.texto.trim());
+  const falas = R.rascunho.falas.map((f) => ({ texto: f.texto, imagem: chaveImg(f.imagem), quem: f.quem || "" })).filter((f) => f.texto.trim());
   const titulo = R.rascunho.titulo;
+  // quiz: {} = tirar; incompleto (ainda digitando) = não mexe no que está salvo
+  const q = R.rascunho.quiz;
+  const quiz = q === null ? {} : q.pergunta.trim() && q.opcoes.every((o) => o.trim()) ? q : null;
   const ep = S.info && S.info.lista.find((e) => e.numero === R.ep);
   if (!ep || R.projeto !== S.projeto) return;
   try {
-    await enviarJSON(`/api/projetos/${encodeURIComponent(R.projeto)}/roteiros/${R.ep}`, "PUT", { titulo, falas });
+    await enviarJSON(`/api/projetos/${encodeURIComponent(R.projeto)}/roteiros/${R.ep}`, "PUT", { titulo, falas, quiz });
     ep.roteiro.titulo = ep.titulo = titulo;
     ep.roteiro.falas = falas;
+    if (quiz !== null) ep.roteiro.quiz = q ? JSON.parse(JSON.stringify(q)) : null;
     $("#salvo").textContent = "Salvo. A narração e o vídeo dessa parte vão ser refeitos.";
     const botao = document.querySelector(`.ep[data-ep="${R.ep}"] span`);
     if (botao) botao.textContent = titulo;
@@ -1010,7 +1142,7 @@ function desenharTrabalho() {
   const pct = t.estado === "pronto" ? 100 : Math.round(((feitas + (t.estado === "rodando" ? 0.4 : 0)) / etapas.length) * 100);
   const projeto = (S.projetos.find((p) => p.nome === t.projeto) || {}).titulo || t.projeto;
   const titulos = {
-    rodando: t.tipo === "vozes" ? "Criando as vozes do catálogo" : t.tipo === "roteiro" ? `Escrevendo roteiros · ${projeto}` : `Gerando vídeos · ${projeto}`,
+    rodando: t.tipo === "vozes" ? "Criando vozes" : t.tipo === "roteiro" ? `Escrevendo roteiros · ${projeto}` : `Gerando vídeos · ${projeto}`,
     pronto: t.tipo === "vozes" ? "Vozes prontas" : t.tipo === "roteiro" ? "Roteiros prontos" : "Vídeos prontos",
     erro: "Parou com erro", cancelado: "Parado",
   };
@@ -1179,11 +1311,14 @@ function ligar() {
   });
   $("#arquivo").onchange = (e) => { soltouMateriais(e.target.files); e.target.value = ""; };
 
+  $("#form-link").onsubmit = enviarLink;
   $("#modelo").onchange = (e) => (S.op.modelo = e.target.value);
   $("#menos").onclick = () => { S.op.episodios = Math.max(0, (parseInt(S.op.episodios, 10) || 0) - 1) || "auto"; desenharOpcoes(); };
   $("#mais").onclick = () => { S.op.episodios = Math.min(12, (parseInt(S.op.episodios, 10) || 0) + 1); desenharOpcoes(); };
   $("#velocidade").oninput = (e) => { S.op.velocidade = parseFloat(e.target.value); $("#vel-txt").textContent = `${S.op.velocidade.toFixed(2).replace(".", ",")}×`; };
   $("#musica").onclick = () => { S.op.musica = !S.op.musica; desenharOpcoes(); };
+  $("#quiz").onclick = () => { S.op.quiz = S.op.quiz === false; desenharOpcoes(); };
+  $("#voz-b").onchange = (e) => (S.op.voz_dialogo = e.target.value);
   $("#ouvir").onclick = (e) => tocarAmostra(null, e.currentTarget);
   $("#instrucoes").oninput = (e) => (S.op.instrucoes = e.target.value);
   $("#perfil").onchange = (e) => { S.op.perfil = e.target.value; desenharVelocidade(); desenharFavoritos(); };
@@ -1511,6 +1646,7 @@ async function carregarVozes() {
   // "atualizar": criada numa versão antiga (sotaque de Portugal). Continua funcionando até ser recriada.
   const velhas = d.vozes.filter((v) => v.pronta && v.atualizar).length;
   const faltam = d.vozes.filter((v) => !v.pronta).length + velhas;
+  S.listaVozes = d.vozes;
   const m = d.motor && !d.motor.erro ? d.motor : null;
   const instalado = !m || m.instalado;
   desenharMotor(m, d.vozes.length, faltam, velhas);
@@ -1521,7 +1657,7 @@ async function carregarVozes() {
     <div class="desc">${esc(v.descricao)}</div>
     <div class="tags">${[v.genero, v.origem === "gravacao" ? "clonada" : "", ...v.tags].filter(Boolean).map((x) => `<span class="tag">${esc(x)}</span>`).join("")}</div>
     <div class="botoes">${v.pronta
-      ? `<button class="btn peq" data-ouvir="${esc(v.audio)}">Ouvir</button><button class="btn peq${v.nome === S.op.voz ? "" : " pri"}" data-usar="${esc(v.nome)}">${v.nome === S.op.voz ? "Em uso" : "Usar"}</button><button class="btn peq" data-refazer="${esc(v.nome)}" title="Gerar de novo a partir da descrição">Refazer</button>`
+      ? `<button class="btn peq" data-ouvir="${esc(v.audio)}">Ouvir</button><button class="btn peq${v.nome === S.op.voz ? "" : " pri"}" data-usar="${esc(v.nome)}">${v.nome === S.op.voz ? "Em uso" : "Usar"}</button>${v.origem === "gravacao" ? "" : `<button class="btn peq${v.atualizar ? " pri" : ""}" data-refazer="${esc(v.nome)}">${v.atualizar ? "Atualizar esta voz" : "Refazer"}</button>`}`
       : `<button class="btn peq pri" data-refazer="${esc(v.nome)}">Criar esta voz</button>`}</div></div>`).join("");
   const g = $("#grade-vozes");
   g.querySelectorAll("[data-ouvir]").forEach((b) => (b.onclick = () => { const a = $("#audio-amostra"); a.src = b.dataset.ouvir + "?t=" + Date.now(); a.play(); }));
@@ -1530,7 +1666,8 @@ async function carregarVozes() {
     enviarJSON("/api/preferencias", "POST", { voz: S.op.voz }).catch(() => {});
     desenharOpcoes(); carregarVozes(); aviso("Voz escolhida para os próximos vídeos.");
   }));
-  g.querySelectorAll("[data-refazer]").forEach((b) => (b.onclick = () => acaoVoz(b, `/api/vozes/${encodeURIComponent(b.dataset.refazer)}/refazer`, {})));
+  // Uma voz só: roda como trabalho (baixa os modelos se faltar, andamento em Gerando), sem mexer nas outras.
+  g.querySelectorAll("[data-refazer]").forEach((b) => (b.onclick = () => rodarVozes([b.dataset.refazer], true)));
   // Sem o motor instalado, criar/clonar não funciona: os botões esperam o passo 1.
   const semMotor = "Instale o motor de vozes primeiro (no topo da página).";
   [...g.querySelectorAll("[data-refazer]"), $("#voz-criar"), $("#clone-arquivo")].forEach((b) => {
@@ -1577,10 +1714,24 @@ async function instalarMotor() {
   } catch (e) { aviso(e.message, true); }
 }
 
-async function criarCatalogo() {
-  if (!confirm("Criar as vozes do catálogo que ainda faltam (e recriar as que estão com o sotaque antigo)?\n\nNa primeira vez baixa os modelos de voz (uns 9 GB, ficam em recursos/modelos). Depois cada voz leva uns segundos na placa de vídeo.")) return;
+// Escolher quais vozes criar ou atualizar (antes recriava todas de uma vez).
+function criarCatalogo() {
+  const pend = (S.listaVozes || []).filter((v) => v.origem !== "gravacao" && (!v.pronta || v.atualizar));
+  if (!pend.length) return rodarVozes(null, false);
+  $("#vozes-escolha").innerHTML = pend.map((v) => `<label class="voz-escolha"><input type="checkbox" value="${esc(v.nome)}" checked>
+    <span><strong>${esc(v.nome.replace(/_/g, " "))}</strong> <span class="tag">${v.pronta ? "SOTAQUE ANTIGO" : "FALTA"}</span><small>${esc(v.descricao)}</small></span></label>`).join("");
+  const marcadas = () => [...$("#vozes-escolha").querySelectorAll("input:checked")].map((i) => i.value);
+  const atualizar = () => { const n = marcadas().length; $("#vozes-ok").disabled = !n; $("#vozes-ok").textContent = n ? `Criar ${n} voz${n > 1 ? "es" : ""}` : "Marque pelo menos uma"; };
+  $("#vozes-escolha").onchange = atualizar;
+  $("#vozes-marcar").onclick = () => { const cx = [...$("#vozes-escolha").querySelectorAll("input")]; const todas = cx.every((i) => i.checked); cx.forEach((i) => (i.checked = !todas)); atualizar(); };
+  $("#vozes-ok").onclick = () => { const n = marcadas(); $("#dlg-vozes").close(); rodarVozes(n, true); };
+  atualizar();
+  $("#dlg-vozes").showModal();
+}
+
+async function rodarVozes(nomes, refazer) {
   try {
-    S.trabalho = await enviarJSON("/api/vozes/criar-catalogo", "POST", {});
+    S.trabalho = await enviarJSON("/api/vozes/criar-catalogo", "POST", nomes ? { nomes, refazer } : {});
     ir("gerando");
     acompanhar();
   } catch (e) { aviso(e.message, true); }

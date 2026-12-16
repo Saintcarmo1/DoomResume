@@ -91,6 +91,17 @@ class QwenTTS(MotorTTS):
         self.temperatura = temperatura
         self.log = print  # criar_motor troca pelo registro da tela
 
+    def outra_voz(self, voz) -> "QwenTTS":
+        """Outra voz usando o MESMO modelo carregado (modo diálogo). Liberar a cópia não descarrega nada."""
+        import copy
+        b = copy.copy(self)
+        audio, sr = sf.read(voz.arquivo, dtype="float32")
+        texto = voz.texto_referencia
+        b.prompt = self.modelo.create_voice_clone_prompt(
+            ref_audio=(audio, sr), ref_text=texto or None, x_vector_only_mode=not texto)
+        b.liberar = lambda: None
+        return b
+
     def falar(self, texto: str) -> np.ndarray:
         """Narra uma fala. O modelo às vezes "embala" (continua balbuciando até o limite, ~2 min de
         lixo numa frase de 4 s) ou corta a frase no começo: aqui a duração é conferida com o tamanho

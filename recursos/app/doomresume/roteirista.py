@@ -15,7 +15,7 @@ from typing import Callable
 from .config import APP, Secao
 from .leitura import dividir_em_blocos
 from .llm import Ollama
-from .modelos import Fala, Roteiro
+from .modelos import Fala, Roteiro, quiz_valido
 
 PALAVRAS_POR_SEGUNDO = 2.7  # ritmo de narração rápida com velocidade ~1.15
 
@@ -52,6 +52,32 @@ ESQUEMA_ROTEIRO = {
             "required": ["texto", "imagem"]}}},
     "required": ["titulo", "falas"],
 }
+
+
+def esquema_roteiro(dialogo: bool, quiz: bool) -> dict:
+    """O ESQUEMA_ROTEIRO mais: quem fala (no diálogo), o quiz do fim e opções de gancho e título."""
+    esq = json.loads(json.dumps(ESQUEMA_ROTEIRO))
+    props = esq["properties"]
+    if dialogo:
+        item = props["falas"]["items"]
+        item["properties"]["quem"] = {"type": "string", "enum": ["a", "b"]}
+        item["required"].append("quem")
+    props["ganchos_extras"] = {"type": "array", "items": {"type": "string"}}
+    props["titulos_extras"] = {"type": "array", "items": {"type": "string"}}
+    esq["required"] += ["ganchos_extras", "titulos_extras"]
+    if quiz:
+        props["quiz"] = {"type": "object", "properties": {
+            "pergunta": {"type": "string"},
+            "opcoes": {"type": "array", "items": {"type": "string"}},
+            "correta": {"type": "integer"}}, "required": ["pergunta", "opcoes", "correta"]}
+        esq["required"].append("quiz")
+    return esq
+
+
+def papeis(cfg: Secao) -> tuple[str, str]:
+    a, _, b = str(cfg.get("papeis") or "").partition("|")
+    return (a.strip() or "professor que explica com paciência e piadas",
+            b.strip() or "aluno confuso que pergunta, erra e faz comentários bestas")
 
 
 def _sistema(estilo: str) -> str:
@@ -156,6 +182,19 @@ class Roteirista:
             contexto = (f"Este é o episódio {indice + 1} de {total} da série \"{plano['titulo_serie']}\". "
                         f"Episódios anteriores: {anteriores}. Próximo episódio: {proximo}.\n")
         n_falas = max(6, round(palavras / 10))
+        dialogo = self.cfg.get("formato") == "dialogo"
+        quiz = bool(self.cfg.get("quiz", True))
+        extra = ""
+        if dialogo:
+            a, b = papeis(self.cfg)
+            extra += ("\nFORMATO DIÁLOGO: são DUAS pessoas conversando. 'quem' = \"a\" é o " + a + "; "
+                      "'quem' = \"b\" é o " + b + ". Alterne entre os dois como uma conversa de verdade "
+                      "(a fala de um responde a do outro), com A em uns 60% das falas. B faz as perguntas "
+                      "que o público faria e A explica. O conteúdo continua sendo o dos pontos acima.")
+        if quiz:
+            extra += ("\nEm 'quiz' escreva UMA pergunta de múltipla escolha sobre o que ESTE vídeo ensinou, "
+                      "com exatamente 3 'opcoes' curtas (até 6 palavras cada), só uma certa, e em 'correta' o "
+                      "índice dela (0, 1 ou 2). Varie a posição da certa. A resposta tem que estar no roteiro.")
         pedido = (
             f"{contexto}Escreva o roteiro narrado do vídeo \"{ep['titulo']}\".\n"
             f"Ele precisa ensinar estes pontos:\n- " + "\n- ".join(ep["pontos"]) + "\n\n"
@@ -168,10 +207,13 @@ class Roteirista:
             "Em 'imagem' coloque UMA palavra-chave simples, sem acento, em minúsculas, de um meme ou "
             "imagem que combinaria com a fala (ex.: 'chocado', 'celula', 'dinheiro', 'explosao'), ou "
             "deixe vazio. Use imagem em no máximo uma a cada três falas.\n"
-            "O 'titulo' deve ser curto e chamativo (até 6 palavras), sem número de parte."
-            + self.instrucoes
+            "O 'titulo' deve ser curto e chamativo (até 6 palavras), sem número de parte.\n"
+            "Em 'ganchos_extras' escreva 2 OUTRAS opções de primeira fala (gancho), bem diferentes entre "
+            "si e da escolhida: uma pergunta provocativa, uma afirmação chocante, um 'você sabia'. "
+            "Em 'titulos_extras' escreva 2 OUTRAS opções de título no mesmo tamanho."
+            + extra + self.instrucoes
         )
-        resp = self.llm.json(self.sistema, pedido, ESQUEMA_ROTEIRO)
+        resp = self.llm.json(self.sistema, pedido, esquema_roteiro(dialogo, quiz))
         total_palavras = sum(len(f.get("texto", "").split()) for f in resp["falas"])
         if total_palavras < palavras * 0.75:  # o modelo costuma encurtar: pede para expandir uma vez
             self.log(f"   roteiro curto ({total_palavras} de {palavras} palavras), pedindo para expandir...")
@@ -181,17 +223,33 @@ class Roteirista:
                 f"{pedido}\n\nEste foi o seu rascunho, com só {total_palavras} palavras:\n{atual}\n\n"
                 f"Reescreva EXPANDINDO para {palavras} palavras em {n_falas} falas, mantendo o mesmo estilo "
                 "e acrescentando explicações, exemplos e piadas sobre os mesmos pontos.",
-                ESQUEMA_ROTEIRO)
+                esquema_roteiro(dialogo, quiz))
             if sum(len(f.get("texto", "").split()) for f in resp2["falas"]) > total_palavras:
                 resp = resp2
-        falas = [Fala(texto=limpar_fala(f["texto"]), imagem=f.get("imagem", "").strip().lower())
+        falas = [Fala(texto=limpar_fala(f["texto"]), imagem=f.get("imagem", "").strip().lower(),
+                      quem=(("b" if f.get("quem") == "b" else "a") if dialogo else ""))
                  for f in resp["falas"] if limpar_fala(f.get("texto", ""))]
-        return Roteiro(numero=indice + 1, total=total,
-                       titulo=limpar_titulo(resp.get("titulo") or ep["titulo"]),
-                       falas=falas, pontos=ep["pontos"])
+        titulo = limpar_titulo(resp.get("titulo") or ep["titulo"])
+        ganchos = _unicos([falas[0].texto if falas else ""] + [limpar_fala(g) for g in resp.get("ganchos_extras") or []])
+        titulos = _unicos([titulo] + [limpar_titulo(t) for t in resp.get("titulos_extras") or []])
+        q = quiz_valido(resp.get("quiz")) if quiz else None
+        return Roteiro(numero=indice + 1, total=total, titulo=titulo, falas=falas, pontos=ep["pontos"],
+                       formato="dialogo" if dialogo else "narrador", quiz=q,
+                       ganchos=ganchos[:3] if len(ganchos) > 1 else [],
+                       titulos=titulos[:3] if len(titulos) > 1 else [])
 
     def liberar(self) -> None:
         self.llm.liberar_vram()
+
+
+def _unicos(textos: list[str]) -> list[str]:
+    vistos, out = set(), []
+    for t in textos:
+        t = (t or "").strip()
+        if t and t.lower() not in vistos:
+            vistos.add(t.lower())
+            out.append(t)
+    return out
 
 
 ASPAS = "\"'“”‘’«»`´"

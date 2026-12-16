@@ -40,7 +40,8 @@ def carregar(extra: dict | None = None):
     return _carregar(CONFIG_EXTRA, extra)
 
 
-EXT_MATERIAL = {".pdf", ".docx", ".txt", ".md"}
+EXT_MATERIAL = {".pdf", ".docx", ".pptx", ".txt", ".md", ".fotos"}
+EXT_FOTO = {".jpg", ".jpeg", ".png", ".webp"}
 EXT_VIDEO = {".mp4", ".mkv", ".webm", ".mov", ".avi"}
 EXT_AUDIO = {".mp3", ".wav", ".ogg", ".m4a", ".flac"}
 VOZES_KOKORO = [
@@ -62,6 +63,9 @@ class Opcoes(BaseModel):
     perfil: Optional[str] = None        # id do perfil de personalidade ("" = nenhum)
     instrucoes: Optional[str] = None    # pedidos livres para o roteiro
     voz_explicita: Optional[bool] = None  # True: esta voz vale mesmo se a personalidade tiver outra
+    formato: Optional[str] = None       # narrador | dialogo
+    voz_dialogo: Optional[str] = None   # no diálogo: a voz de quem pergunta
+    quiz: Optional[bool] = None         # quiz no fim de cada vídeo
 
 
 def ler_preferencias() -> dict:
@@ -100,17 +104,25 @@ def montar_config(op: Opcoes):
         extra["roteiro"]["perfil"] = op.perfil
     if op.instrucoes is not None:
         extra["roteiro"]["instrucoes"] = op.instrucoes.strip()
+    if op.formato in ("narrador", "dialogo"):
+        extra["roteiro"]["formato"] = op.formato
+    if op.voz_dialogo:
+        extra["narracao"]["voz_dialogo"] = op.voz_dialogo
+    if op.quiz is not None:
+        extra["roteiro"]["quiz"] = bool(op.quiz)
     return carregar(extra)
 
 
 class FalaEditada(BaseModel):
     texto: str
     imagem: str = ""
+    quem: str = ""                    # diálogo: "a" ou "b"
 
 
 class RoteiroEditado(BaseModel):
     titulo: str
     falas: list[FalaEditada]
+    quiz: Optional[dict] = None       # {"pergunta", "opcoes", "correta"}; None = mantém; {} = sem quiz
 
 
 class Pedido(BaseModel):
@@ -351,6 +363,7 @@ def info_projeto(p: Path) -> dict:
         "episodios": len(plano.get("episodios", [])) or len(roteiros),
         "roteiros": len(roteiros),
         "videos": len(videos),
+        "fotos": len(mat.read_text(encoding="utf-8").split()) if mat and mat.suffix == ".fotos" else 0,
         "alterado": max((f.stat().st_mtime for f in p.rglob("*") if f.is_file()), default=p.stat().st_mtime),
     }
 
@@ -549,6 +562,8 @@ def criar_app() -> FastAPI:
             "modelo": cfg.roteiro.modelo, "estilo": cfg.roteiro.estilo, "modo": cfg.roteiro.modo,
             "episodios": cfg.roteiro.episodios, "voz": cfg.narracao.voz,
             "velocidade": float(cfg.narracao.velocidade), "musica": bool(cfg.musica.ativado),
+            "formato": r.get("formato") or "narrador", "voz_dialogo": cfg.narracao.get("voz_dialogo") or "",
+            "quiz": bool(r.get("quiz", True)),
         }
         padrao.update({k: v for k, v in pref.items() if k in padrao})
         return {
@@ -582,6 +597,12 @@ def criar_app() -> FastAPI:
                 item("modelo", f"Modelo de texto {m}", "erro",
                      f"Não está baixado. Abra o Prompt de Comando e rode: ollama pull {m}"
                      + (f" (ou escolha um que você já tem: {', '.join(modelos[:4])})" if modelos else ""))
+            mv = cfg.roteiro.get("modelo_visao") or "qwen3-vl:8b"
+            if mv in modelos or f"{mv}:latest" in modelos:
+                item("visao", "Leitura de fotos do caderno (opcional)", "ok", f"{mv} baixado.")
+            else:
+                item("visao", "Leitura de fotos do caderno (opcional)", "aviso",
+                     f"Para mandar fotos como material, rode no Prompt de Comando: ollama pull {mv}")
         gpu = info_gpu()
         I = _modulo("instalacao")
         torch_v = I.versao_torch() if I else None
@@ -628,16 +649,7 @@ def criar_app() -> FastAPI:
         lista = [info_projeto(p) for p in base.iterdir() if p.is_dir() and not p.name.startswith((".", "_"))]
         return sorted(lista, key=lambda x: x["alterado"], reverse=True)
 
-    @app.post("/api/material")
-    async def enviar_material(request: Request):
-        nome = Path(unquote(request.headers.get("x-nome", ""))).name
-        ext = Path(nome).suffix.lower()
-        if ext not in EXT_MATERIAL:
-            raise HTTPException(400, "Use PDF, DOCX, TXT ou MD.")
-        dados = await request.body()
-        if not dados:
-            raise HTTPException(400, "Arquivo vazio.")
-        pasta = pasta_saida() / slug(Path(nome).stem)
+    def _gravar_material(pasta: Path, nome: str, dados: bytes) -> None:
         if trabalho.ocupado() and trabalho.projeto == pasta.name:
             raise HTTPException(409, "Esse material está gerando agora. Espere terminar para mandar outra versão dele.")
         pasta.mkdir(parents=True, exist_ok=True)
@@ -648,7 +660,64 @@ def criar_app() -> FastAPI:
             for velho in ("texto.txt", "topicos.json"):
                 (pasta / velho).unlink(missing_ok=True)
             antigo.unlink()
+            if antigo.suffix == ".fotos" and nome != antigo.name:
+                shutil.rmtree(pasta / "fotos", ignore_errors=True)
         (pasta / nome).write_bytes(dados)
+
+    @app.post("/api/material/link")
+    def material_link(dados: dict):
+        """Uma página da web vira material: o texto dela é salvo como .md no projeto."""
+        from ..leitura import pagina_web
+        url = str(dados.get("url") or "").strip()
+        if not url or " " in url:
+            raise HTTPException(400, "Cole o endereço da página (ex.: https://pt.wikipedia.org/wiki/Fotossíntese).")
+        try:
+            titulo, texto = pagina_web(url)
+        except Exception as e:  # noqa: BLE001 - a mensagem vai para a tela
+            raise HTTPException(400, f"Não consegui abrir esse link: {e}") from e
+        if len(texto) < 200:
+            raise HTTPException(400, "Quase nenhum texto nessa página (ela pode precisar de login ou ser só vídeo).")
+        titulo = re.split(r"\s[|–—-]\s", titulo)[0].strip() or "pagina"
+        pasta = pasta_saida() / slug(titulo)
+        _gravar_material(pasta, f"{slug(titulo)}.md", f"# {titulo}\n\nFonte: {url}\n\n{texto}\n".encode("utf-8"))
+        info = info_projeto(pasta)
+        info.update(paginas=None, caracteres=len(texto))
+        return info
+
+    @app.post("/api/material")
+    async def enviar_material(request: Request):
+        nome = Path(unquote(request.headers.get("x-nome", ""))).name
+        ext = Path(nome).suffix.lower()
+        if ext not in EXT_MATERIAL - {".fotos"} and ext not in EXT_FOTO:
+            raise HTTPException(400, "Use PDF, DOCX, PPTX, TXT, MD ou fotos (JPG, PNG).")
+        dados = await request.body()
+        if not dados:
+            raise HTTPException(400, "Arquivo vazio.")
+        if ext in EXT_FOTO:
+            # Fotos de caderno: ficam em fotos/ e o material é a lista delas (<projeto>.fotos).
+            # X-Juntar: <projeto> põe esta foto no mesmo material das anteriores.
+            juntar = unquote(request.headers.get("x-juntar", ""))
+            pasta = pasta_projeto(juntar) if juntar else pasta_saida() / slug(Path(nome).stem)
+            manifesto = pasta / f"{pasta.name}.fotos"
+            lista = manifesto.read_text(encoding="utf-8").split() if juntar and manifesto.exists() else []
+            destino = pasta / "fotos" / f"{len(lista) + 1:03d}{ext}"
+            novo = "\n".join(lista + [destino.name]) + "\n"
+            if not juntar:
+                _gravar_material(pasta, manifesto.name, novo.encode("utf-8"))
+            else:
+                if trabalho.ocupado() and trabalho.projeto == pasta.name:
+                    raise HTTPException(409, "Esse material está gerando agora.")
+                manifesto.write_text(novo, encoding="utf-8")
+                for velho in ("texto.txt", "topicos.json"):
+                    (pasta / velho).unlink(missing_ok=True)
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            destino.write_bytes(dados)
+            destino.with_suffix(destino.suffix + ".txt").unlink(missing_ok=True)
+            info = info_projeto(pasta)
+            info.update(paginas=len(lista) + 1, fotos=len(lista) + 1)
+            return info
+        pasta = pasta_saida() / slug(Path(nome).stem)
+        _gravar_material(pasta, nome, dados)
         info = info_projeto(pasta)
         info["paginas"] = None
         if ext == ".pdf":
@@ -695,11 +764,21 @@ def criar_app() -> FastAPI:
         atual = ler(arq)
         if not atual:
             raise HTTPException(404, "Roteiro não encontrado")
-        falas = [{"texto": f.texto.strip(), "imagem": f.imagem.strip().lower()} for f in dados.falas if f.texto.strip()]
+        dialogo = (atual.get("formato") == "dialogo")
+        falas = [{"texto": f.texto.strip(), "imagem": f.imagem.strip().lower(),
+                  "quem": (("b" if f.quem == "b" else "a") if dialogo else "")}
+                 for f in dados.falas if f.texto.strip()]
         if not falas:
             raise HTTPException(400, "O roteiro precisa de pelo menos uma fala.")
-        novo = Roteiro.de_dict({**atual, "titulo": dados.titulo.strip() or atual["titulo"], "falas": falas}).para_dict()
-        if novo != atual:
+        mudar = {"titulo": dados.titulo.strip() or atual["titulo"], "falas": falas}
+        if dados.quiz is not None:
+            from ..modelos import quiz_valido
+            q = quiz_valido(dados.quiz)
+            if dados.quiz and not q:
+                raise HTTPException(400, "O quiz precisa de pergunta, 3 opções preenchidas e a certa marcada.")
+            mudar["quiz"] = q
+        novo = Roteiro.de_dict({**atual, **mudar}).para_dict()
+        if novo != Roteiro.de_dict(atual).para_dict():  # roteiro de versão antiga não conta como mudança
             arq.write_text(json.dumps(novo, ensure_ascii=False, indent=2), encoding="utf-8")
             invalidar_episodio(p, n)
         return {"ok": True}
@@ -818,6 +897,17 @@ def criar_app() -> FastAPI:
                 alvo = alvo.parent
         abrir_no_explorer(alvo)
         return {"ok": True}
+
+    # ---- conferir o roteiro contra o material (o que o modelo pode ter inventado)
+    @app.post("/api/projetos/{nome}/checagem")
+    def checagem(nome: str, dados: dict):
+        from .. import checagem as C
+        p = pasta_projeto(nome)
+        arq = p / "texto.txt"
+        if not arq.exists():
+            raise HTTPException(400, "O texto do material ainda não foi lido. Escreva os roteiros primeiro.")
+        falas = [str(f) for f in (dados.get("falas") or [])][:200]
+        return {"falas": C.conferir(falas, arq.read_text(encoding="utf-8", errors="ignore"))}
 
     # ---- postar no TikTok / Reels / Shorts: legenda do post e exportação
     def _fixas() -> str:
@@ -1069,9 +1159,13 @@ def criar_app() -> FastAPI:
         return info_voz(v)
 
     @app.post("/api/vozes/criar-catalogo")
-    def criar_catalogo():
-        """Baixa os dois modelos de voz (só na primeira vez) e cria de uma vez todas as vozes do
-        catálogo que ainda não existem. Demora: roda como trabalho, com o andamento na tela Gerando."""
+    def criar_catalogo(dados: dict | None = None):
+        """Baixa os dois modelos de voz (só na primeira vez) e cria as vozes do catálogo que ainda não
+        existem (ou só as de "nomes"; com "refazer", recria mesmo as prontas). Demora: roda como
+        trabalho, com o andamento na tela Gerando."""
+        dados = dados or {}
+        nomes = [str(x) for x in (dados.get("nomes") or []) if str(x).strip()] or None
+        refazer = bool(dados.get("refazer"))
         V = _modulo("vozes")
         if V is None:
             raise HTTPException(501, "Banco de vozes não instalado")
@@ -1099,7 +1193,7 @@ def criar_app() -> FastAPI:
                     trabalho.detalhe = f"voz {m.group(1)} de {m.group(2)}"
                 trabalho.registrar(msg)
 
-            V.criar_do_catalogo(cfg=cfg, log=log)
+            V.criar_do_catalogo(nomes=nomes, refazer=refazer, cfg=cfg, log=log)
 
         trabalho.iniciar("", "vozes", alvo)
         return trabalho.resumo()

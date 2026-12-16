@@ -242,7 +242,8 @@ def criar_por_descricao(nome: str, instrucao: str, descricao: str = "", genero: 
 def criar_do_catalogo(nomes: list[str] | None = None, refazer: bool = False, cfg=None,
                       projetista=None, log=print) -> list[Voz]:
     alvo = [v for v in catalogo()
-            if (not nomes or v.nome in nomes) and (refazer or not v.pronta or v.desatualizada)]
+            if (not nomes or v.nome in nomes) and v.origem != "gravacao" and (v.instrucao or v.descricao)
+            and (refazer or not v.pronta or v.desatualizada)]
     if not alvo:
         log("Todas as vozes do catálogo já existem.")
         return []
@@ -254,7 +255,7 @@ def criar_do_catalogo(nomes: list[str] | None = None, refazer: bool = False, cfg
         for i, v in enumerate(alvo, 1):
             log(f"[{i}/{len(alvo)}] {v.nome}: {v.descricao}")
             feitas.append(criar_por_descricao(
-                v.nome, v.instrucao, v.descricao, v.genero, v.tags, projetista=projetista,
+                v.nome, v.instrucao or v.descricao, v.descricao, v.genero, v.tags, projetista=projetista,
                 texto=_texto_ref(v), guardar_no_catalogo=False,
                 log=lambda *_: None))
     finally:

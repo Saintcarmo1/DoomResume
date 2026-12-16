@@ -71,7 +71,7 @@ def testar_motor_de_vozes(cli, servidor, v: dict) -> None:
             log(f"Baixando {nome}")
             feito.append(("baixou", repo))
 
-        def criar_falso(cfg, log):
+        def criar_falso(cfg, log, nomes=None, refazer=False):
             log("[1/2] narrador_animado: animado")
             log("[2/2] gamer: gamer")
 

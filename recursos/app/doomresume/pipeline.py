@@ -17,10 +17,11 @@ from .alinhamento import criar_alinhador
 from .config import Secao, caminho
 from .legendas import gerar_ass
 from .leitura import extrair_texto
-from .modelos import Palavra, Roteiro
+from .modelos import Palavra, Roteiro, falas_do_quiz
 from .montagem import montar
 from .roteirista import Roteirista, ler_json, salvar_json
-from .tts import _aparar, acelerar, criar_motor, narrar_roteiro, precisa_renarrar, usar_assinatura
+from .tts import (acelerar, assinatura_roteiro, criar_motor, criar_motor_b, fala_com_motor, narrar_roteiro,
+                  precisa_renarrar_roteiro, usar_assinatura)
 from .visuals import criar_provedor
 
 
@@ -91,7 +92,7 @@ class Pipeline:
         if refazer or not texto_arq.exists():
             self.log(f"Lendo {self.material.name}...")
             texto_arq.parent.mkdir(parents=True, exist_ok=True)
-            texto_arq.write_text(extrair_texto(self.material), encoding="utf-8")
+            texto_arq.write_text(extrair_texto(self.material, self.cfg, self.log), encoding="utf-8")
         texto = texto_arq.read_text(encoding="utf-8")
         self.log(f"Material com {len(texto):,} caracteres")
 
@@ -121,15 +122,22 @@ class Pipeline:
         return roteiros
 
     # ------------------------------------------------------------------
+    def _com_quiz(self, r: Roteiro) -> bool:
+        return bool(self.cfg.roteiro.get("quiz", True)) and bool(falas_do_quiz(r.quiz))
+
     def narrar(self, roteiros: list[Roteiro]) -> dict[int, float]:
         duracoes, pendentes = {}, []
         for r in roteiros:
             ep = self.pasta / f"ep{r.numero:02d}"
             tempos = ep / "roteiro_tempos.json"
             dados = ler_json(tempos) if tempos.exists() and (ep / "narracao.wav").exists() else None
-            if dados and not self._refazer("narracao") and precisa_renarrar(self.cfg, dados.get("voz")):
+            if dados and not self._refazer("narracao") and precisa_renarrar_roteiro(self.cfg, dados.get("voz"), r.dialogo):
                 self.log(f"Vídeo {r.numero}: a voz mudou desde a última narração, narrando de novo.")
                 dados = None
+            if dados and not self._refazer("narracao"):
+                tem_quiz = any(f.get("tipo") for f in (dados.get("roteiro") or {}).get("falas", []))
+                if tem_quiz != self._com_quiz(r):  # o quiz foi ligado ou desligado
+                    dados = None
             if dados and not self._refazer("narracao"):
                 r.falas = Roteiro.de_dict(dados["roteiro"]).falas
                 duracoes[r.numero] = dados["duracao"]
@@ -138,17 +146,27 @@ class Pipeline:
         if pendentes:
             self.log(f"Carregando voz ({self.cfg.narracao.motor})...")
             motor = criar_motor(self.cfg, self.log)
+            motor_b = None
+            if any(r.dialogo for r in pendentes):
+                self.log("Carregando a segunda voz do diálogo...")
+                motor_b = criar_motor_b(self.cfg, motor, self.log)
             for r in pendentes:
                 ep = self.pasta / f"ep{r.numero:02d}"
                 self.log(f"Narrando vídeo {r.numero}...")
-                d = narrar_roteiro(motor, r, ep / "narracao.wav", float(self.cfg.narracao.pausa_entre_falas))
+                if self._com_quiz(r):
+                    r.falas = [f for f in r.falas if not f.tipo] + falas_do_quiz(r.quiz)
+                d = narrar_roteiro(motor, r, ep / "narracao.wav", float(self.cfg.narracao.pausa_entre_falas),
+                                   motor_b if r.dialogo else None, float(self.cfg.narracao.get("pausa_quiz", 3.0)))
                 salvar_json(ep / "roteiro_tempos.json",
-                            {"duracao": d, "voz": motor.assinatura, "roteiro": r.para_dict()})
+                            {"duracao": d, "voz": assinatura_roteiro(motor, motor_b, r.dialogo),
+                             "roteiro": r.para_dict()})
                 # narração nova: legendas e vídeo desse episódio saem de novo
                 (ep / "palavras.json").unlink(missing_ok=True)
                 apagar_video(self.pasta, r.numero)
                 duracoes[r.numero] = d
                 self.log(f"   {d:.1f}s de narração")
+            if motor_b is not None:
+                motor_b.liberar()
             motor.liberar()
         return duracoes
 
@@ -170,8 +188,13 @@ class Pipeline:
             audio = audio.mean(axis=1)
         self.log(f"Carregando voz ({self.cfg.narracao.motor})...")
         motor = criar_motor(self.cfg, self.log)
+        motor_b = None
         try:
-            if dados.get("voz") and getattr(motor, "assinatura", None) not in (None, dados["voz"]):
+            if any(roteiro.falas[i].quem == "b" for i in indices):
+                motor_b = criar_motor_b(self.cfg, motor, self.log)
+            base, _, voz_b = (dados.get("voz") or "").partition("|b:")
+            if (base and getattr(motor, "assinatura", None) not in (None, base)) or \
+                    (motor_b is not None and voz_b and motor_b.assinatura != voz_b):
                 raise RuntimeError("A voz com que esse vídeo foi narrado não está disponível agora. "
                                    "Use Trocar voz para narrar o vídeo inteiro com outra voz.")
             if motor.taxa != taxa:
@@ -180,7 +203,7 @@ class Pipeline:
             for i in reversed(indices):  # de trás para frente: as posições das anteriores não mudam
                 f = roteiro.falas[i]
                 self.log(f"Refazendo a fala {i + 1} do vídeo {n}: {f.texto[:60]}")
-                novo = _aparar(motor.falar(f.texto), taxa)
+                novo = fala_com_motor(f, motor, motor_b)
                 if abs(v - 1.0) > 0.01:
                     novo = acelerar(novo, taxa, v)
                 a, b = int(round(f.inicio * taxa)), min(int(round(f.fim * taxa)), len(audio))
@@ -193,6 +216,8 @@ class Pipeline:
                     g.inicio += delta
                     g.fim += delta
         finally:
+            if motor_b is not None:
+                motor_b.liberar()
             motor.liberar()
         sf.write(wav, audio, taxa)
         dados.update(duracao=len(audio) / taxa, roteiro=roteiro.para_dict())

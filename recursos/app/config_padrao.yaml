@@ -14,6 +14,10 @@ roteiro:
   modo: serie            # serie = vários vídeos cobrindo o assunto todo; unico = um vídeo longo
   episodios: auto        # número de vídeos na série, ou "auto" para o modelo decidir
   max_episodios: 12
+  formato: narrador      # narrador (uma voz) ou dialogo (duas pessoas conversando, cada uma com sua voz)
+  papeis: "professor que explica com paciência e piadas|aluno confuso que pergunta, erra e faz comentários bestas"
+  quiz: true             # pergunta de múltipla escolha com contagem regressiva no fim de cada vídeo
+  modelo_visao: qwen3-vl:8b  # lê fotos de caderno/lousa (ollama pull qwen3-vl:8b); só usado com fotos
   caracteres_por_video: 5000  # no "auto": 1 vídeo a cada 5 mil caracteres do material (texto pequeno = 1 vídeo)
   segundos_por_video: 60 # duração alvo de cada vídeo da série
   segundos_video_unico: 150
@@ -34,6 +38,9 @@ narracao:
   qwen_design: Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign # usado só para criar vozes novas
   qwen_temperatura: 0.8  # menor = mais estável, maior = mais expressivo
   voz_reserva: pm_alex   # voz do Kokoro usada se o Qwen3-TTS ou a voz ainda não estiverem prontos
+  voz_dialogo: narradora_animada  # no modo diálogo: a voz de quem pergunta (kokoro: pf_dora)
+  voz_reserva_dialogo: pf_dora    # voz do Kokoro para quem pergunta se o Qwen3-TTS não estiver pronto
+  pausa_quiz: 3.0        # segundos de contagem regressiva antes da resposta do quiz
   emocao: ""             # como a voz deve soar, ex. "grumpy, muttering" (o perfil preenche sozinho)
   piper_modelo: recursos/modelos/piper/pt_BR-faber-medium.onnx
 
@@ -51,6 +58,7 @@ legendas:
   altura: 0.60           # posição vertical (0 = topo, 1 = base)
   maiusculas: true
   titulo_no_inicio: true # mostra "PARTE 1: ..." nos primeiros segundos
+  cor_dialogo: "#7FE3FF" # no modo diálogo: cor das legendas de quem pergunta
 
 fundo:
   tipo: gameplay         # gameplay (agora) | personagens (futuro)
