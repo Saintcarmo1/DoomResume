@@ -70,6 +70,19 @@ Todas as opções (tamanho e cor da legenda, volume da música, duração dos v�
 
 Uma apostila de 20 páginas virando 8 vídeos deve levar uns 5 a 10 minutos: a maior parte é o Qwen3 escrevendo; narração e montagem levam segundos por vídeo.
 
+## Interface (janela própria)
+
+Dê dois cliques em **`Abrir DoomResume.bat`** (ou rode `python interface.py`). Abre uma janela com tudo o que a linha de comando faz:
+
+- **Novo material:** arraste o PDF, escolha modelo, estilo, série ou vídeo único, quantidade, voz, personalidade, velocidade, música e escreva instruções livres para o roteiro.
+- **Roteiros:** edite cada fala e a imagem dela antes de gerar. Ao editar, só aquela parte é narrada de novo.
+- **Gerando:** etapas, tempo e registro ao vivo, com botão de parar.
+- **Vídeos:** assista no formato de celular, troque o gameplay ou a voz de uma parte só, abra a pasta.
+- **Personalidades:** perfis prontos e os seus, montados clicando em traços, emoções e arquétipos.
+- **Vozes:** ouça, crie por descrição ou clone de uma gravação.
+
+Precisa de `python -m pip install fastapi uvicorn pywebview` (já está no requirements.txt). Sem o pywebview ela abre no navegador. `python interface.py --navegador` força o navegador. As últimas escolhas ficam salvas em `interface.json`.
+
 ## Vozes (banco de vozes)
 
 A narração usa o **Qwen3-TTS**, que fala português de forma natural e clona uma voz a partir de poucos segundos de áudio. Cada voz do banco é uma pasta em `vozes/<nome>/` com um `referencia.wav` (dá pra ouvir no Explorador).
@@ -116,6 +129,8 @@ doomresume/
 Para a fase 2, o roteiro ganha um campo `personagem` por fala, cada personagem tem a sua voz em `tts/`, e `visuals/personagens.py` desenha os personagens usando o tempo de cada fala. O resto do pipeline não muda.
 
 ## Teste sem GPU
+
+Interface: `python tests/teste_interface.py` (servidor, roteiros, edição, vídeos e perfis, sem GPU).
 
 `python tests/teste_ponta_a_ponta.py` roda o pipeline inteiro com um Ollama falso, voz do espeak e gameplay sintético. Serve para conferir a instalação do FFmpeg (esse teste precisa do espeak-ng instalado no sistema, o uso normal não).
 

@@ -131,7 +131,11 @@ function desenharOpcoes() {
   $("#modelo").innerHTML = modelos.map((m) => `<option ${m === op.modelo ? "selected" : ""}>${esc(m)}</option>`).join("");
   pilulas($("#estilos"), s.estilos.map((e) => [e, nomeEstilo(e)]), op.estilo, (v) => { op.estilo = v; desenharOpcoes(); });
   pilulas($("#modos"), [["serie", "Série de vídeos"], ["unico", "Vídeo único"]], op.modo, (v) => { op.modo = v; desenharOpcoes(); });
-  if (s.vozes.length <= 4) {
+  $("#ouvir").hidden = !s.vozes.length;
+  if (!s.vozes.length) {
+    $("#vozes").innerHTML = `<span class="dica alerta">Nenhuma voz criada ainda</span><button class="btn peq" data-ir="vozes">Criar vozes</button>`;
+    $("#vozes").querySelector("[data-ir]").onclick = () => ir("vozes");
+  } else if (s.vozes.length <= 4) {
     pilulas($("#vozes"), s.vozes.map((v) => [v.id, v.nome]), op.voz, (v) => { op.voz = v; desenharOpcoes(); });
     $("#vozes").querySelectorAll("button").forEach((b, i) => (b.title = s.vozes[i].descricao));
   } else {
@@ -319,13 +323,15 @@ async function terminou(t) {
   if (t.projeto === S.projeto) await carregarProjeto(S.projeto);
   await carregarProjetos();
   carregarSistema();
-  if (t.estado === "pronto") aviso(t.tipo === "roteiro" ? "Roteiros prontos! Dá uma revisada." : "Vídeos prontos!");
+  if (t.estado === "pronto") aviso(t.tipo === "vozes" ? "Vozes criadas!" : t.tipo === "roteiro" ? "Roteiros prontos! Dá uma revisada." : "Vídeos prontos!");
+  if (t.tipo === "vozes" && S.tela === "vozes") carregarVozes();
   else if (t.estado === "erro") aviso("Deu erro. Veja o registro.", true);
   if (S.tela === "roteiros") desenharRoteiros();
   if (S.tela === "videos") desenharVideos();
 }
 
 function etapasDoTrabalho(t) {
+  if (t.tipo === "vozes") return [{ id: "vozes", nome: "Criar vozes do catálogo" }];
   return t.tipo === "roteiro" ? t.etapas.slice(0, 4) : t.etapas;
 }
 
@@ -351,8 +357,8 @@ function desenharTrabalho() {
   const pct = t.estado === "pronto" ? 100 : Math.round(((feitas + (t.estado === "rodando" ? 0.4 : 0)) / etapas.length) * 100);
   const projeto = (S.projetos.find((p) => p.nome === t.projeto) || {}).titulo || t.projeto;
   const titulos = {
-    rodando: t.tipo === "roteiro" ? `Escrevendo roteiros · ${projeto}` : `Gerando vídeos · ${projeto}`,
-    pronto: t.tipo === "roteiro" ? "Roteiros prontos" : "Vídeos prontos",
+    rodando: t.tipo === "vozes" ? "Criando as vozes do catálogo" : t.tipo === "roteiro" ? `Escrevendo roteiros · ${projeto}` : `Gerando vídeos · ${projeto}`,
+    pronto: t.tipo === "vozes" ? "Vozes prontas" : t.tipo === "roteiro" ? "Roteiros prontos" : "Vídeos prontos",
     erro: "Parou com erro", cancelado: "Parado",
   };
   $("#prog-titulo").textContent = titulos[t.estado] || "";
@@ -375,8 +381,12 @@ function desenharTrabalho() {
   $("#parar").hidden = t.estado !== "rodando";
   const depois = $("#depois");
   depois.hidden = t.estado !== "pronto";
-  depois.textContent = t.tipo === "roteiro" ? "Revisar roteiros" : "Ver vídeos";
-  depois.onclick = async () => { await abrirProjeto(t.projeto); ir(t.tipo === "roteiro" ? "roteiros" : "videos"); };
+  depois.textContent = t.tipo === "vozes" ? "Ver vozes" : t.tipo === "roteiro" ? "Revisar roteiros" : "Ver vídeos";
+  depois.onclick = async () => {
+    if (t.tipo === "vozes") return ir("vozes");
+    await abrirProjeto(t.projeto);
+    ir(t.tipo === "roteiro" ? "roteiros" : "videos");
+  };
 }
 
 // ------------------------------------------------------------------ vídeos
@@ -511,7 +521,7 @@ function desenharSelectPerfil() {
 
 function emocoes() {
   if (P.dados.emocoes) return P.dados.emocoes;
-  const g = P.dados.grupos.find((x) => /^emo/i.test(x.nome));
+  const g = P.dados.grupos.find((x) => x.id === "emocao" || /^emo/i.test(x.nome));
   return g ? g.tracos : [];
 }
 
@@ -688,6 +698,9 @@ async function carregarVozes() {
   $("#vozes-indisponivel").hidden = d.disponivel;
   $("#grade-vozes").hidden = $("#lateral-vozes").hidden = !d.disponivel;
   if (!d.disponivel) return;
+  const faltam = d.vozes.filter((v) => !v.pronta).length;
+  $("#vozes-todas").hidden = !faltam;
+  $("#vozes-todas").textContent = `Criar as ${faltam} vozes que faltam`;
   $("#grade-vozes").innerHTML = d.vozes.map((v) => `<div class="voz${v.nome === S.op.voz ? " on" : ""}${v.pronta ? "" : " falta"}">
     <div class="cab"><strong>${esc(v.nome.replace(/_/g, " "))}</strong>${v.nome === S.op.voz ? `<span class="tag">EM USO</span>` : ""}</div>
     <div class="desc">${esc(v.descricao)}</div>
@@ -717,6 +730,15 @@ async function acaoVoz(botao, url, corpo, opcoes = null) {
 }
 
 function ligarVozes() {
+  $("#vozes-todas").onclick = async () => {
+    if (!confirm("Criar todas as vozes do catálogo que ainda faltam? Na primeira vez baixa uns 4,5 GB e leva alguns minutos.")) return;
+    try {
+      S.trabalho = await enviarJSON("/api/vozes/criar-catalogo", "POST", {});
+      ultimoEstado = "rodando";
+      ir("gerando");
+      acompanhar();
+    } catch (e) { aviso(e.message, true); }
+  };
   $("#voz-criar").onclick = () => acaoVoz($("#voz-criar"), "/api/vozes/criar", { nome: $("#voz-nome").value, descricao: $("#voz-descricao").value });
   $("#clone-arquivo").onchange = (e) => {
     const arq = e.target.files[0];

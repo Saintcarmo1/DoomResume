@@ -16,5 +16,10 @@ kokoro>=0.9.4
 # Legendas sincronizadas palavra por palavra (usa a GPU via CTranslate2)
 faster-whisper>=1.1
 
+# Interface (python interface.py ou "Abrir DoomResume.bat")
+fastapi>=0.110
+uvicorn>=0.29
+pywebview>=5.0
+
 # Opcional: voz alternativa leve, roda bem só na CPU
 # piper-tts>=1.3

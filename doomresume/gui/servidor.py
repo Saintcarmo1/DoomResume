@@ -366,7 +366,9 @@ def _modulo(nome: str):
 def para_dict(obj) -> dict:
     if obj is None:
         return {}
-    if dataclasses.is_dataclass(obj):
+    if hasattr(obj, "para_dict"):
+        d = obj.para_dict()
+    elif dataclasses.is_dataclass(obj):
         d = dataclasses.asdict(obj)
     elif isinstance(obj, dict):
         d = dict(obj)
@@ -378,23 +380,16 @@ def para_dict(obj) -> dict:
     return d
 
 
-def _chamar(mod, nomes: list[str], *a, **kw):
-    for n in nomes:
-        f = getattr(mod, n, None)
-        if callable(f):
-            return f(*a, **kw)
-    raise HTTPException(501, f"Função não encontrada: {nomes[0]}")
-
-
 def lista_vozes_curta(cfg) -> list[dict]:
+    """Vozes que dá para escolher agora: as do banco (motor qwen) ou as fixas do Kokoro."""
     V = _modulo("vozes")
-    if V is None or cfg.narracao.motor == "kokoro" and not hasattr(V, "listar"):
+    if cfg.narracao.motor == "kokoro" or V is None:
         return VOZES_KOKORO
+    if cfg.narracao.motor != "qwen":
+        return [{"id": cfg.narracao.voz, "nome": str(cfg.narracao.voz), "descricao": cfg.narracao.motor}]
     try:
         vozes = [para_dict(v) for v in V.listar()]
     except Exception:  # noqa: BLE001 - banco de vozes com problema: cai no Kokoro
-        return VOZES_KOKORO
-    if not vozes:
         return VOZES_KOKORO
     return [{"id": v.get("nome"), "nome": v.get("rotulo") or str(v.get("nome", "")).replace("_", " ").capitalize(),
              "descricao": v.get("descricao", "")} for v in vozes]
@@ -424,16 +419,15 @@ def normalizar_grupos(cat) -> list[dict]:
             tr = para_dict(tr)
             tracos.append({"id": tr.get("id"), "rotulo": tr.get("rotulo") or tr.get("nome") or tr.get("id"),
                            "emoji": tr.get("emoji", ""), "descricao": tr.get("descricao", "")})
-        grupos.append({"nome": g.get("nome") or g.get("grupo") or "", "tracos": tracos})
+        grupos.append({"id": g.get("id", ""), "nome": g.get("rotulo") or g.get("nome") or g.get("grupo") or "",
+                       "tracos": tracos})
     return grupos
 
 
 def para_perfil(P, d: dict):
+    d = {k: v for k, v in d.items() if not k.startswith("_")}
     Perfil = getattr(P, "Perfil", None)
-    if Perfil is not None and dataclasses.is_dataclass(Perfil):
-        campos = {f.name for f in dataclasses.fields(Perfil)}
-        return Perfil(**{k: v for k, v in d.items() if k in campos})
-    return d
+    return Perfil.de_dict(d) if Perfil is not None and hasattr(Perfil, "de_dict") else d
 
 
 def compilado(P, d: dict) -> dict:
@@ -485,7 +479,7 @@ def criar_app() -> FastAPI:
         base = pasta_saida()
         if not base.is_dir():
             return []
-        lista = [info_projeto(p) for p in base.iterdir() if p.is_dir() and not p.name.startswith(".")]
+        lista = [info_projeto(p) for p in base.iterdir() if p.is_dir() and not p.name.startswith((".", "_"))]
         return sorted(lista, key=lambda x: x["alterado"], reverse=True)
 
     @app.post("/api/material")
@@ -644,6 +638,10 @@ def criar_app() -> FastAPI:
         if not arq.exists():
             if trabalho.estado == "rodando":
                 raise HTTPException(409, "Espere o trabalho atual terminar para ouvir uma voz nova.")
+            V = _modulo("vozes")
+            if cfg.narracao.motor == "qwen" and V is not None:
+                with trava_amostra:
+                    return FileResponse(V.amostra(a.voz, texto, a.emocao or None, cfg=cfg), media_type="audio/wav")
             with trava_amostra:
                 import soundfile as sf
 
@@ -696,12 +694,16 @@ def criar_app() -> FastAPI:
         if not str(perfil.get("nome", "")).strip():
             raise HTTPException(400, "Dê um nome ao perfil.")
         if not perfil.get("id"):
-            base = slug(perfil["nome"]).lower().replace(" ", "_") or "perfil"
+            gerar = getattr(P, "gerar_id", None)
+            base = gerar(perfil["nome"]) if gerar else slug(perfil["nome"]).lower().replace(" ", "_") or "perfil"
             existentes = {para_dict(p).get("id") for p in [*P.perfis_prontos(), *P.perfis_usuario()]}
             perfil["id"], n = base, 2
             while perfil["id"] in existentes:
                 perfil["id"], n = f"{base}_{n}", n + 1
-        salvo = P.salvar_perfil(para_perfil(P, perfil))
+        try:
+            salvo = P.salvar_perfil(para_perfil(P, perfil))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
         return para_dict(salvo) if salvo is not None else perfil
 
     @app.delete("/api/personalidades/{pid}")
@@ -718,13 +720,16 @@ def criar_app() -> FastAPI:
         V = _modulo("vozes")
         if V is None:
             return {"disponivel": False, "vozes": []}
-        lista = _chamar(V, ["catalogo", "listar"])
+        lista = V.catalogo()
         return {"disponivel": True, "vozes": [info_voz(v) for v in lista], "ativa": carregar().narracao.voz}
 
     @app.get("/api/vozes/{nome}/referencia")
     def referencia_voz(nome: str):
         V = _modulo("vozes")
-        v = V and _chamar(V, ["obter"], nome)
+        try:
+            v = V and V.obter(nome)
+        except Exception:  # noqa: BLE001 - voz que não existe
+            v = None
         arq = v and (getattr(v, "arquivo", None) or para_dict(v).get("arquivo"))
         if not arq or not Path(arq).is_file():
             raise HTTPException(404)
@@ -745,7 +750,7 @@ def criar_app() -> FastAPI:
             raise HTTPException(400, "Preencha o nome e a descrição da voz.")
         _gpu_livre()
         with trava_amostra:
-            v = _chamar(V, ["criar_por_descricao", "criar_voz", "nova", "criar"], nome, descricao)
+            v = V.criar_por_descricao(nome, descricao, descricao=descricao[:120], cfg=carregar())
         return info_voz(v) if v is not None else {"nome": nome}
 
     @app.post("/api/vozes/clonar")
@@ -767,7 +772,7 @@ def criar_app() -> FastAPI:
 
             def clonar():
                 with trava_amostra:
-                    return _chamar(V, ["clonar", "clonar_voz", "criar_de_gravacao"], nome, arq)
+                    return V.clonar_gravacao(nome, arq, cfg=carregar())
             import anyio
             v = await anyio.to_thread.run_sync(clonar)
         return info_voz(v) if v is not None else {"nome": nome}
@@ -778,9 +783,39 @@ def criar_app() -> FastAPI:
         if V is None:
             raise HTTPException(501, "Banco de vozes não instalado")
         _gpu_livre()
+        try:
+            v = V.obter(nome)
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(404, "Voz não encontrada") from e
+        if v.origem == "gravacao":
+            raise HTTPException(400, "Voz clonada de gravação: para refazer, clone de novo com outro áudio.")
         with trava_amostra:
-            v = _chamar(V, ["refazer", "refazer_voz", "recriar"], nome)
-        return info_voz(v) if v is not None else {"nome": nome}
+            v = V.criar_por_descricao(v.nome, v.instrucao or v.descricao, v.descricao, v.genero, v.tags,
+                                      cfg=carregar(), texto=v.texto_referencia or V.TEXTO_REFERENCIA_PADRAO,
+                                      guardar_no_catalogo=False)
+        return info_voz(v)
+
+    @app.post("/api/vozes/criar-catalogo")
+    def criar_catalogo():
+        """Cria de uma vez todas as vozes do catálogo que ainda não existem (demora)."""
+        V = _modulo("vozes")
+        if V is None:
+            raise HTTPException(501, "Banco de vozes não instalado")
+
+        def alvo():
+            trabalho.etapa_atual = ""
+            V.criar_do_catalogo(cfg=carregar(), log=trabalho.registrar)
+
+        trabalho.iniciar("", "vozes", alvo)
+        return trabalho.resumo()
+
+    @app.delete("/api/vozes/{nome}")
+    def apagar_voz(nome: str):
+        V = _modulo("vozes")
+        if V is None:
+            raise HTTPException(501, "Banco de vozes não instalado")
+        V.remover(nome)
+        return {"ok": True}
 
     app.mount("/", StaticFiles(directory=WEB), name="web")
     return app

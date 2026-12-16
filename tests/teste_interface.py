@@ -70,7 +70,7 @@ video: {{encoder: libx264}}
     nome = info["nome"]
     assert info["paginas"] == 1, info
 
-    op = {"estilo": "brainrot", "modo": "serie", "voz": "pm_alex", "velocidade": 1.2, "musica": True}
+    op = {"perfil": "tsundere", "instrucoes": "Comece com 'Para tudo!'", "estilo": "brainrot", "modo": "serie", "voz": "pm_alex", "velocidade": 1.2, "musica": True}
     r = cli.post("/api/gerar", json={"projeto": nome, "opcoes": op, "so_roteiro": True})
     assert r.status_code == 200, r.text
     t = esperar(cli)
@@ -99,6 +99,23 @@ video: {{encoder: libx264}}
     assert t["estado"] == "pronto", t
     assert cli.get(f"/api/projetos/{nome}").json()["videos"] == 2
     assert (Path(servidor.pasta_projeto(nome)) / "videos").stat().st_mtime >= antes
+
+    # personalidades: catálogo, prévia, salvar e apagar um perfil meu
+    d = cli.get("/api/personalidades").json()
+    assert d["disponivel"] and d["prontos"] and len(d["grupos"]) >= 3, d.keys()
+    traco = d["grupos"][0]["tracos"][0]["id"]
+    meu = {"nome": "Teste da interface", "tracos": [traco], "intensidade": 4, "ritmo": "rapido",
+           "girias": 2, "humor": 2, "bordao": "Bora!", "descricao_livre": "fala de teste"}
+    prev = cli.post("/api/personalidades/previa", json=meu).json()
+    assert prev["personalidade"], prev
+    salvo = cli.put("/api/personalidades", json=meu).json()
+    assert salvo["id"] and salvo["nome"] == "Teste da interface", salvo
+    assert any(p["id"] == salvo["id"] for p in cli.get("/api/personalidades").json()["meus"])
+    assert cli.put("/api/personalidades", json={**meu, "tracos": ["nao_existe"]}).status_code == 400
+    assert cli.delete(f"/api/personalidades/{salvo['id']}").status_code == 200
+    assert not any(p["id"] == salvo["id"] for p in cli.get("/api/personalidades").json()["meus"])
+    v = cli.get("/api/vozes").json()
+    assert v["disponivel"] and v["vozes"], v
 
     assert cli.get("/arquivos/../config.yaml").status_code == 404
     srv.shutdown()
