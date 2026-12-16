@@ -30,11 +30,22 @@ def criar_motor(cfg: Secao) -> MotorTTS:
     n = cfg.narracao
     if n.motor == "qwen":
         from .. import vozes
-        from .qwen_tts import QwenTTS
-        ref = vozes.referencia_com_emocao(vozes.obter(n.voz), n.get("emocao") or "", cfg)
-        motor = QwenTTS(n.voz, n.qwen_modelo, n.dispositivo, float(n.qwen_temperatura), referencia=ref)
-        motor.velocidade_externa = float(n.velocidade)
-        return motor
+        problema = None
+        try:
+            import qwen_tts  # noqa: F401
+        except ImportError:
+            problema = "o Qwen3-TTS ainda não está instalado"
+        if problema is None and not any(v.nome == n.voz for v in vozes.listar()):
+            problema = f"a voz '{n.voz}' ainda não foi criada (python criar_vozes.py)"
+        if problema is None:
+            from .qwen_tts import QwenTTS
+            ref = vozes.referencia_com_emocao(vozes.obter(n.voz), n.get("emocao") or "", cfg)
+            motor = QwenTTS(n.voz, n.qwen_modelo, n.dispositivo, float(n.qwen_temperatura), referencia=ref)
+            motor.velocidade_externa = float(n.velocidade)
+            return motor
+        print(f"  Aviso: {problema}. Usando a voz antiga (Kokoro) por enquanto.")
+        from .kokoro_tts import KokoroTTS
+        return KokoroTTS(n.get("voz_reserva") or "pm_alex", n.velocidade, n.dispositivo)
     if n.motor == "kokoro":
         from .kokoro_tts import KokoroTTS
         return KokoroTTS(n.voz, n.velocidade, n.dispositivo)
