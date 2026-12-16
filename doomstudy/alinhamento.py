@@ -45,6 +45,27 @@ def proporcional(roteiro: Roteiro) -> list[Palavra]:
     return res
 
 
+def carregar_16k(arquivo: Path):
+    """Lê um wav e devolve float32 mono a 16 kHz, o formato que o Whisper espera."""
+    import math
+
+    import numpy as np
+    import soundfile as sf
+
+    audio, taxa = sf.read(str(arquivo), dtype="float32")
+    if audio.ndim > 1:
+        audio = audio.mean(axis=1)
+    if taxa != 16000:
+        try:
+            from scipy.signal import resample_poly
+            g = math.gcd(taxa, 16000)
+            audio = resample_poly(audio, 16000 // g, taxa // g)
+        except ImportError:
+            n = int(len(audio) * 16000 / taxa)
+            audio = np.interp(np.linspace(0, len(audio) - 1, n), np.arange(len(audio)), audio)
+    return np.ascontiguousarray(audio, dtype=np.float32)
+
+
 class AlinhadorWhisper:
     def __init__(self, modelo: str = "small", dispositivo: str = "cuda"):
         from faster_whisper import WhisperModel
@@ -56,8 +77,10 @@ class AlinhadorWhisper:
             self.modelo = WhisperModel(modelo, device="cpu", compute_type="int8")
 
     def alinhar(self, audio: Path, roteiro: Roteiro) -> list[Palavra]:
+        # Passamos o áudio já carregado (16 kHz mono) em vez do caminho do arquivo: assim o
+        # faster-whisper não usa o PyAV, que quebra quando a versão instalada não bate com a dele.
         segmentos, _ = self.modelo.transcribe(
-            str(audio), language="pt", word_timestamps=True, vad_filter=False,
+            carregar_16k(audio), language="pt", word_timestamps=True, vad_filter=False,
             initial_prompt=roteiro.texto_completo()[:800])
         reconhecidas = [Palavra(w.word.strip(), w.start, w.end)
                         for s in segmentos for w in (s.words or []) if normalizar(w.word)]

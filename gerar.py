@@ -17,6 +17,7 @@ from pathlib import Path
 # Guarda os modelos baixados (voz Kokoro, Whisper) dentro da pasta do projeto,
 # e não em C:\Users\...\.cache. Assim tudo fica no mesmo disco do código.
 os.environ.setdefault("HF_HOME", str(Path(__file__).resolve().parent / "modelos" / "huggingface"))
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")  # aviso inofensivo no Windows
 
 from doomstudy.config import carregar  # noqa: E402
 from doomstudy.pipeline import Pipeline  # noqa: E402
