@@ -1,0 +1,15 @@
+# Núcleo
+pymupdf>=1.24
+pyyaml>=6.0
+requests>=2.31
+numpy>=1.26
+soundfile>=0.12
+
+# Narração (Kokoro, voz PT-BR). Precisa do espeak-ng instalado no sistema.
+kokoro>=0.9.4
+
+# Legendas sincronizadas palavra por palavra (usa a GPU via CTranslate2)
+faster-whisper>=1.1
+
+# Opcional: voz alternativa leve, roda bem só na CPU
+# piper-tts>=1.3

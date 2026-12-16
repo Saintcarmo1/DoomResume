@@ -1,0 +1,168 @@
+"""Orquestra as etapas. Cada etapa salva o resultado em disco e é pulada se já existir,
+então dá para editar um roteiro à mão (saida/<material>/roteiros/epXX.json) e rodar de novo."""
+from __future__ import annotations
+
+import json
+import re
+import time
+import unicodedata
+from dataclasses import asdict
+from pathlib import Path
+
+from .alinhamento import criar_alinhador
+from .config import Secao, caminho
+from .legendas import gerar_ass
+from .leitura import extrair_texto
+from .modelos import Palavra, Roteiro
+from .montagem import montar
+from .roteirista import Roteirista, ler_json, salvar_json
+from .tts import criar_motor, narrar_roteiro
+from .visuals import criar_provedor
+
+
+def slug(txt: str, limite: int = 50) -> str:
+    txt = unicodedata.normalize("NFKD", txt)
+    txt = "".join(c for c in txt if not unicodedata.combining(c))
+    txt = re.sub(r"[^\w\s-]", "", txt).strip()
+    return re.sub(r"[\s_]+", " ", txt)[:limite].strip() or "video"
+
+
+class Pipeline:
+    def __init__(self, cfg: Secao, material: Path, refazer: str = "", so_episodios: set[int] | None = None):
+        self.cfg = cfg
+        self.material = material
+        self.pasta = caminho(cfg.saida) / slug(material.stem)
+        self.refazer = refazer
+        self.so = so_episodios
+        self.inicio = time.time()
+
+    def log(self, msg: str) -> None:
+        print(f"[{time.time() - self.inicio:6.1f}s] {msg}", flush=True)
+
+    def _refazer(self, etapa: str) -> bool:
+        ordem = ["roteiro", "narracao", "video"]
+        if not self.refazer:
+            return False
+        if self.refazer == "tudo":
+            return True
+        return ordem.index(etapa) >= ordem.index(self.refazer)
+
+    # ------------------------------------------------------------------
+    def roteiros(self) -> list[Roteiro]:
+        pasta_rot = self.pasta / "roteiros"
+        plano_arq = self.pasta / "plano.json"
+        refazer = self._refazer("roteiro")
+        if not refazer and plano_arq.exists() and any(pasta_rot.glob("ep*.json")):
+            plano = ler_json(plano_arq)
+            n = len(plano["episodios"])
+            if all((pasta_rot / f"ep{i + 1:02d}.json").exists() for i in range(n)):
+                self.log(f"Usando {n} roteiro(s) já escritos em {pasta_rot}")
+                return [Roteiro.de_dict(ler_json(pasta_rot / f"ep{i + 1:02d}.json")) for i in range(n)]
+
+        escritor = Roteirista(self.cfg, self.log)
+        escritor.llm.verificar()
+        texto_arq = self.pasta / "texto.txt"
+        if refazer or not texto_arq.exists():
+            self.log(f"Lendo {self.material.name}...")
+            texto_arq.parent.mkdir(parents=True, exist_ok=True)
+            texto_arq.write_text(extrair_texto(self.material), encoding="utf-8")
+        texto = texto_arq.read_text(encoding="utf-8")
+        self.log(f"Material com {len(texto):,} caracteres")
+
+        topicos_arq = self.pasta / "topicos.json"
+        if refazer or not topicos_arq.exists():
+            self.log("Resumindo o material em tópicos...")
+            salvar_json(topicos_arq, escritor.resumir(texto))
+        topicos = ler_json(topicos_arq)
+
+        if refazer or not plano_arq.exists():
+            self.log("Planejando a série...")
+            salvar_json(plano_arq, escritor.planejar(topicos))
+        plano = ler_json(plano_arq)
+        self.log(f"Série \"{plano['titulo_serie']}\": {len(plano['episodios'])} vídeo(s)")
+        for i, ep in enumerate(plano["episodios"], 1):
+            self.log(f"   {i:02d}. {ep['titulo']}")
+
+        roteiros = []
+        for i in range(len(plano["episodios"])):
+            arq = pasta_rot / f"ep{i + 1:02d}.json"
+            if refazer or not arq.exists():
+                self.log(f"Escrevendo roteiro {i + 1}/{len(plano['episodios'])}...")
+                salvar_json(arq, escritor.escrever(plano, i).para_dict())
+            roteiros.append(Roteiro.de_dict(ler_json(arq)))
+        escritor.liberar()
+        return roteiros
+
+    # ------------------------------------------------------------------
+    def narrar(self, roteiros: list[Roteiro]) -> dict[int, float]:
+        duracoes, pendentes = {}, []
+        for r in roteiros:
+            ep = self.pasta / f"ep{r.numero:02d}"
+            tempos = ep / "roteiro_tempos.json"
+            if not self._refazer("narracao") and tempos.exists() and (ep / "narracao.wav").exists():
+                dados = ler_json(tempos)
+                r.falas = Roteiro.de_dict(dados["roteiro"]).falas
+                duracoes[r.numero] = dados["duracao"]
+            else:
+                pendentes.append(r)
+        if pendentes:
+            self.log(f"Carregando voz ({self.cfg.narracao.motor})...")
+            motor = criar_motor(self.cfg)
+            for r in pendentes:
+                ep = self.pasta / f"ep{r.numero:02d}"
+                self.log(f"Narrando vídeo {r.numero}...")
+                d = narrar_roteiro(motor, r, ep / "narracao.wav", float(self.cfg.narracao.pausa_entre_falas))
+                salvar_json(ep / "roteiro_tempos.json", {"duracao": d, "roteiro": r.para_dict()})
+                duracoes[r.numero] = d
+                self.log(f"   {d:.1f}s de narração")
+            motor.liberar()
+        return duracoes
+
+    def legendar(self, roteiros: list[Roteiro], duracoes: dict[int, float]) -> None:
+        alinhar = None
+        for r in roteiros:
+            ep = self.pasta / f"ep{r.numero:02d}"
+            arq = ep / "palavras.json"
+            if self._refazer("narracao") or not arq.exists():
+                if alinhar is None:
+                    self.log(f"Carregando alinhador de legendas ({self.cfg.legendas.alinhamento})...")
+                    alinhar = criar_alinhador(self.cfg)
+                self.log(f"Sincronizando legendas do vídeo {r.numero}...")
+                salvar_json(arq, [asdict(p) for p in alinhar(ep / "narracao.wav", r)])
+            palavras = [Palavra(**p) for p in ler_json(arq)]
+            gerar_ass(palavras, r, self.cfg, ep / "legendas.ass", duracoes[r.numero])
+
+    def renderizar(self, roteiros: list[Roteiro], duracoes: dict[int, float]) -> list[Path]:
+        pasta_videos = self.pasta / "videos"
+        pasta_videos.mkdir(parents=True, exist_ok=True)
+        provedor = criar_provedor(self.cfg)
+        saidas = []
+        for r in roteiros:
+            ep = self.pasta / f"ep{r.numero:02d}"
+            destino = pasta_videos / f"{r.numero:02d} - {slug(r.titulo)}.mp4"
+            if destino.exists() and not self._refazer("video"):
+                self.log(f"Vídeo {r.numero} já existe: {destino.name}")
+                saidas.append(destino)
+                continue
+            self.log(f"Montando vídeo {r.numero}/{r.total}: {r.titulo}")
+            fundo = provedor.preparar(r, duracoes[r.numero], ep)
+            montar(r, fundo, ep / "narracao.wav", ep / "legendas.ass", duracoes[r.numero], self.cfg, destino)
+            saidas.append(destino)
+        return saidas
+
+    # ------------------------------------------------------------------
+    def rodar(self, so_roteiro: bool = False) -> list[Path]:
+        roteiros = self.roteiros()
+        if self.so:
+            roteiros = [r for r in roteiros if r.numero in self.so]
+        if so_roteiro:
+            self.log(f"Roteiros prontos em {self.pasta / 'roteiros'}. Edite à vontade e rode de novo.")
+            return []
+        duracoes = self.narrar(roteiros)
+        self.legendar(roteiros, duracoes)
+        saidas = self.renderizar(roteiros, duracoes)
+        self.log(f"Pronto! {len(saidas)} vídeo(s) em {self.pasta / 'videos'}")
+        (self.pasta / "resumo.json").write_text(json.dumps(
+            [{"numero": r.numero, "titulo": r.titulo, "duracao": round(duracoes[r.numero], 1)} for r in roteiros],
+            ensure_ascii=False, indent=2), encoding="utf-8")
+        return saidas

@@ -1,0 +1,66 @@
+# Configuração do DoomStudy. Tudo roda localmente.
+# Pensado para RTX 3060 12 GB + 32 GB RAM. Ajuste à vontade.
+
+saida: saida            # pasta onde os vídeos e arquivos intermediários vão parar
+
+roteiro:
+  motor: ollama
+  url: http://localhost:11434
+  modelo: qwen3:14b      # alternativas: qwen3:8b (mais rápido), gemma3:12b
+  temperatura: 0.8
+  contexto: 16384        # tokens de contexto pedidos ao Ollama
+  modo: serie            # serie = vários vídeos cobrindo o assunto todo; unico = um vídeo longo
+  episodios: auto        # número de vídeos na série, ou "auto" para o modelo decidir
+  max_episodios: 12
+  segundos_por_video: 60 # duração alvo de cada vídeo da série
+  segundos_video_unico: 150
+  estilo: brainrot       # nome de um arquivo em prompts/estilos/ (brainrot, professor_maluco, fofoca)
+  tamanho_bloco: 6000    # caracteres por pedaço do PDF na etapa de resumo
+
+narracao:
+  motor: kokoro          # kokoro | piper | espeak (espeak é só para teste, voz robótica)
+  voz: pm_alex           # kokoro PT-BR: pf_dora (feminina), pm_alex, pm_santa (masculinas)
+  velocidade: 1.15       # doomscrolling é falado rápido
+  pausa_entre_falas: 0.12
+  dispositivo: cuda      # cuda | cpu
+  piper_modelo: modelos/piper/pt_BR-faber-medium.onnx
+
+legendas:
+  alinhamento: whisper   # whisper (preciso) | proporcional (sem IA, aproximado)
+  whisper_modelo: small  # tiny, base, small, medium, large-v3
+  dispositivo: cpu       # cpu já é rápido p/ vídeos curtos; "cuda" precisa do cuDNN 9 instalado
+  fonte: Anton
+  tamanho: 140
+  cor: "#FFFFFF"
+  cor_destaque: "#FFE600" # palavra sendo falada
+  contorno: 9
+  max_palavras: 3
+  max_caracteres: 16
+  altura: 0.60           # posição vertical (0 = topo, 1 = base)
+  maiusculas: true
+  titulo_no_inicio: true # mostra "PARTE 1: ..." nos primeiros segundos
+
+fundo:
+  tipo: gameplay         # gameplay (agora) | personagens (futuro)
+  pasta: assets/gameplay
+  volume_original: 0.0   # 0 = gameplay mudo
+
+imagens:
+  ativado: true
+  pasta: assets/imagens
+  duracao_max: 2.5
+  largura: 760          # tamanho máximo da imagem (px)
+  altura_max: 680
+  altura: 0.36           # centro vertical da imagem (0 = topo)
+
+musica:
+  ativado: true
+  pasta: assets/musica
+  volume: 0.10
+
+video:
+  largura: 1080
+  altura: 1920
+  fps: 30
+  encoder: auto          # auto usa h264_nvenc na placa NVIDIA se disponível, senão libx264
+  qualidade: 21

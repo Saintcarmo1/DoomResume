@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+saida/
+assets/gameplay/*
+assets/musica/*
+assets/imagens/*
+!assets/*/LEIA.txt
+modelos/
