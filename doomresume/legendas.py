@@ -37,7 +37,7 @@ def agrupar(palavras: list[Palavra], max_palavras: int, max_chars: int) -> list[
     atual: list[Palavra] = []
     for p in palavras:
         tamanho = sum(len(x.texto) + 1 for x in atual) + len(p.texto)
-        quebra_frase = atual and atual[-1].texto[-1:] in ".!?…:;"
+        quebra_frase = atual and atual[-1].texto[-1:] in ".!?…:;,"
         if atual and (len(atual) >= max_palavras or tamanho > max_chars or quebra_frase):
             grupos.append(atual)
             atual = []
