@@ -8,7 +8,7 @@ roteiro:
   url: http://localhost:11434
   modelo: qwen3:14b      # alternativas: qwen3:8b (mais rápido), gemma3:12b
   temperatura: 0.8
-  contexto: 16384        # tokens de contexto pedidos ao Ollama
+  contexto: 8192         # contexto base; cabe na 3060 junto com o modelo. Sobe sozinho p/ pedidos grandes
   modo: serie            # serie = vários vídeos cobrindo o assunto todo; unico = um vídeo longo
   episodios: auto        # número de vídeos na série, ou "auto" para o modelo decidir
   max_episodios: 12

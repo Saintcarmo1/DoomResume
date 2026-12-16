@@ -29,6 +29,15 @@ class Ollama:
         if self.modelo not in nomes and f"{self.modelo}:latest" not in nomes:
             raise ErroLLM(f"Modelo '{self.modelo}' não baixado. Rode: ollama pull {self.modelo}")
 
+    def _contexto_para(self, texto: str) -> int:
+        """Usa o contexto base (cabe inteiro na VRAM) e só aumenta quando o pedido é grande,
+        ex. o plano de uma apostila longa. Contexto maior que a VRAM ainda funciona, só mais lento."""
+        necessario = len(texto) // 3 + 3000  # ~3 caracteres por token em PT + espaço para a resposta
+        ctx = self.contexto
+        while ctx < necessario and ctx < 32768:
+            ctx *= 2
+        return ctx
+
     def json(self, sistema: str, usuario: str, esquema: dict[str, Any], tentativas: int = 3) -> dict:
         corpo = {
             "model": self.modelo,
@@ -38,7 +47,8 @@ class Ollama:
             "format": esquema,
             "think": False,
             "keep_alive": "10m",
-            "options": {"temperature": self.temperatura, "num_ctx": self.contexto},
+            "options": {"temperature": self.temperatura,
+                        "num_ctx": self._contexto_para(sistema + usuario)},
         }
         ultimo_erro: Exception | None = None
         for tentativa in range(tentativas):
