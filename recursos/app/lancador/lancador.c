@@ -20,6 +20,7 @@
 #define _UNICODE
 #endif
 #include <windows.h>
+#include <shellapi.h>
 #include <wchar.h>
 
 #define TITULO L"DoomResume"
@@ -95,9 +96,22 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE ant, PWSTR args, int mostrar) {
 
     if (!python_do_arquivo(python) && !no_path(L"pythonw.exe", python) &&
         !no_path(L"pyw.exe", python) && !em_pastas_comuns(python)) {
+        /* Primeira vez neste PC: oferece o instalador (Python, FFmpeg, Ollama, bibliotecas e atalhos). */
+        wchar_t ps1[MAX_PATH], linha[MAX_PATH * 2];
+        _snwprintf(ps1, MAX_PATH, L"%ls\\recursos\\app\\instalador\\instalar.ps1", pasta);
+        if (existe(ps1) && MessageBoxW(NULL,
+                L"Falta instalar o Python e outros programas que o DoomResume usa.\n\n"
+                L"Instalar agora? Leva de 10 a 30 minutos e precisa de internet. "
+                L"Uma janela mostra o andamento e o DoomResume abre sozinho no fim.",
+                TITULO, MB_YESNO | MB_ICONQUESTION) == IDYES) {
+            _snwprintf(linha, sizeof(linha) / sizeof(linha[0]),
+                       L"-NoProfile -ExecutionPolicy Bypass -File \"%ls\"", ps1);
+            ShellExecuteW(NULL, L"open", L"powershell.exe", linha, pasta, SW_SHOWNORMAL);
+            return 0;
+        }
         erro(L"Não encontrei o Python 3.12 neste PC.\n\n"
-             L"Instale o Python (veja recursos\\docs\\INSTALACAO_WINDOWS.md) ou escreva o caminho do "
-             L"pythonw.exe na primeira linha de um arquivo recursos\\python.txt.");
+             L"Rode o instalador: botão direito em recursos\\app\\instalador\\instalar.ps1 > Executar com o "
+             L"PowerShell. Ou escreva o caminho do pythonw.exe na primeira linha de recursos\\python.txt.");
         return 1;
     }
 

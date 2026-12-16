@@ -54,6 +54,7 @@ class Voz:
     genero: str = ""               # masculina | feminina | neutra
     tags: list[str] = field(default_factory=list)
     versao: int = 0                # VERSAO_VOZES de quando foi criada (só vozes por descrição)
+    idioma: str = ""               # código do idioma (idiomas.py); "" = português do Brasil
 
     @property
     def pasta(self) -> Path:
@@ -96,14 +97,29 @@ def _ler_lista(arq: Path) -> list[Voz]:
             for d in dados.get("vozes", [])]
 
 
-def catalogo() -> list[Voz]:
-    """Todas as vozes descritas (catálogo padrão + as suas), prontas ou não."""
+def catalogo(idioma: str | None = None) -> list[Voz]:
+    """Todas as vozes descritas (catálogo padrão + as suas), prontas ou não. Com `idioma`, só as
+    daquele idioma: num idioma que não é o padrão, cada voz do catálogo ganha a sua versão
+    (narrador_animado -> narrador_animado_en_us), com o texto de referência e o sotaque de lá."""
+    from .idiomas import PADRAO, codigo, info, voz_no_idioma
     vistas, out = set(), []
     for v in _ler_lista(CATALOGO) + _ler_lista(MINHAS):
         if v.nome not in vistas:
             vistas.add(v.nome)
             out.append(v)
-    return out
+    if idioma is None:
+        return out
+    cod = codigo(idioma)
+    if cod == PADRAO:
+        return [v for v in out if codigo(v.idioma or None) == PADRAO]
+    proprias = [v for v in out if v.idioma == cod]
+    nomes = {v.nome for v in proprias}
+    variantes = [Voz(nome=voz_no_idioma(v.nome, cod), descricao=v.descricao, instrucao=v.instrucao,
+                     texto_referencia=info(cod)["texto_ref"], origem="design", genero=v.genero,
+                     tags=list(v.tags), idioma=cod)
+                 for v in out if v.origem == "design" and not v.idioma and (v.instrucao or v.descricao)]
+    gravadas = [v for v in listar() if v.idioma == cod and v.nome not in nomes]
+    return [v for v in variantes if v.nome not in nomes] + proprias + gravadas
 
 
 def adicionar_ao_catalogo(voz: Voz) -> None:
@@ -217,20 +233,23 @@ def _cfg(cfg=None):
 
 def criar_por_descricao(nome: str, instrucao: str, descricao: str = "", genero: str = "",
                         tags: list[str] | None = None, cfg=None, projetista=None,
-                        texto: str = TEXTO_REFERENCIA_PADRAO, guardar_no_catalogo: bool = True,
-                        log=print) -> Voz:
+                        texto: str | None = None, guardar_no_catalogo: bool = True,
+                        log=print, idioma: str = "") -> Voz:
     """Cria (ou recria) uma voz a partir de uma descrição. Cada vez sai um timbre um pouco
     diferente: se não gostar, é só refazer."""
+    from .idiomas import PADRAO, codigo, info
+    idioma = "" if codigo(idioma or None) == PADRAO else codigo(idioma)
+    texto = texto or info(idioma or None)["texto_ref"]
     voz = Voz(nome=nome_valido(nome), descricao=descricao or instrucao[:80], instrucao=instrucao,
               texto_referencia=texto, origem="design", genero=genero, tags=list(tags or []),
-              versao=VERSAO_VOZES)
+              versao=VERSAO_VOZES, idioma=idioma)
     if guardar_no_catalogo and voz.nome not in {v.nome for v in _ler_lista(CATALOGO)}:
         adicionar_ao_catalogo(voz)
     proprio = projetista is None
     projetista = projetista or _projetista(_cfg(cfg))
     try:
         log(f"  criando voz '{voz.nome}'...")
-        audio, sr = projetista.projetar(texto, instrucao)
+        audio, sr = projetista.projetar(texto, instrucao, idioma or None)
         if voz.pasta.exists():
             shutil.rmtree(voz.pasta)  # some com estilos/amostras da versão antiga
         return salvar(voz, audio, sr)
@@ -240,8 +259,8 @@ def criar_por_descricao(nome: str, instrucao: str, descricao: str = "", genero: 
 
 
 def criar_do_catalogo(nomes: list[str] | None = None, refazer: bool = False, cfg=None,
-                      projetista=None, log=print) -> list[Voz]:
-    alvo = [v for v in catalogo()
+                      projetista=None, log=print, idioma: str | None = None) -> list[Voz]:
+    alvo = [v for v in catalogo(idioma)
             if (not nomes or v.nome in nomes) and v.origem != "gravacao" and (v.instrucao or v.descricao)
             and (refazer or not v.pronta or v.desatualizada)]
     if not alvo:
@@ -257,7 +276,7 @@ def criar_do_catalogo(nomes: list[str] | None = None, refazer: bool = False, cfg
             feitas.append(criar_por_descricao(
                 v.nome, v.instrucao or v.descricao, v.descricao, v.genero, v.tags, projetista=projetista,
                 texto=_texto_ref(v), guardar_no_catalogo=False,
-                log=lambda *_: None))
+                log=lambda *_: None, idioma=v.idioma))
     finally:
         if proprio:
             projetista.liberar()
@@ -268,9 +287,12 @@ def clonar_gravacao(nome: str, arquivo: str | Path, texto: str | None = None, de
                     genero: str = "", tags: list[str] | None = None, cfg=None, log=print) -> Voz:
     """Registra uma voz a partir de uma gravação (8 a 20 s de fala limpa, sem música).
     Só use vozes de quem autorizou."""
+    from .idiomas import PADRAO, codigo, info
+    cod = codigo(_cfg(cfg))  # a gravação vale para o idioma em uso (o sotaque é o de quem gravou)
     audio, sr = preparar_gravacao(Path(arquivo))
     voz = Voz(nome=nome_valido(nome), descricao=descricao or f"Gravação: {Path(arquivo).name}",
-              origem="gravacao", genero=genero, tags=list(tags or ["gravacao"]))
+              origem="gravacao", genero=genero, tags=list(tags or ["gravacao"]),
+              idioma="" if cod == PADRAO else cod)
     if voz.pasta.exists():
         shutil.rmtree(voz.pasta)
     salvar(voz, audio, sr)
@@ -278,7 +300,7 @@ def clonar_gravacao(nome: str, arquivo: str | Path, texto: str | None = None, de
         log("  transcrevendo a gravação com o Whisper...")
         from .alinhamento import transcrever
         leg = _cfg(cfg)["legendas"]
-        texto = transcrever(voz.arquivo, leg["whisper_modelo"], leg["dispositivo"])
+        texto = transcrever(voz.arquivo, leg["whisper_modelo"], leg["dispositivo"], info(cod)["whisper"])
     voz.texto_referencia = texto.strip()
     return salvar(voz, audio, sr)
 
@@ -291,8 +313,10 @@ _TEXTO_REFERENCIA_V1 = (
 
 def _texto_ref(v: Voz) -> str:
     """O texto da referência; o texto padrão antigo (que puxava o sotaque de Portugal) vira o novo."""
+    from .idiomas import info
     t = (v.texto_referencia or "").strip()
-    return TEXTO_REFERENCIA_PADRAO if not t or t == _TEXTO_REFERENCIA_V1 else t
+    padrao = info(v.idioma or None)["texto_ref"]
+    return padrao if not t or t == _TEXTO_REFERENCIA_V1 else t
 
 
 def _hash(*partes: str) -> str:
@@ -309,14 +333,14 @@ def referencia_com_emocao(voz: Voz, emocao: str, cfg=None, projetista=None, log=
     if voz.origem != "design" or not voz.instrucao:
         log(f"  a voz '{voz.nome}' é gravada: a emoção vai vir só do texto do roteiro")
         return voz.arquivo, voz.texto_referencia
-    texto = voz.texto_referencia or TEXTO_REFERENCIA_PADRAO
+    texto = _texto_ref(voz)
     arq = voz.pasta / "estilos" / f"{_hash(voz.instrucao, emocao, texto, str(VERSAO_VOZES))}.wav"
     if not arq.exists():
         log(f"  criando a versão '{emocao[:60]}' da voz {voz.nome} (só na primeira vez)...")
         proprio = projetista is None
         projetista = projetista or _projetista(_cfg(cfg), log)
         try:
-            audio, sr = projetista.projetar(texto, f"{voz.instrucao} Speaking style: {emocao}.")
+            audio, sr = projetista.projetar(texto, f"{voz.instrucao} Speaking style: {emocao}.", voz.idioma or None)
         finally:
             if proprio:
                 projetista.liberar()
@@ -333,7 +357,8 @@ def amostra(nome: str, texto: str | None = None, emocao: str | None = None, cfg=
     """Gera (ou reaproveita) um wav curto com a voz falando `texto`. Devolve o caminho."""
     cfg = _cfg(cfg)
     voz = obter(nome)
-    texto = texto or AMOSTRA_PADRAO
+    from .idiomas import info
+    texto = texto or (AMOSTRA_PADRAO if not voz.idioma else info(voz.idioma)["amostra"])
     arq = voz.pasta / "amostras" / f"{_hash(texto, emocao or '', voz.texto_referencia)}.wav"
     if arq.exists():
         return arq

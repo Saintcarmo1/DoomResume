@@ -26,6 +26,7 @@ class Roteiro:
     quiz: dict[str, Any] | None = None                # {"pergunta", "opcoes": [3], "correta": 0..2}
     ganchos: list[str] = field(default_factory=list)  # opções de primeira fala para escolher
     titulos: list[str] = field(default_factory=list)  # opções de título para escolher
+    idioma: str = ""                                  # código do idioma em que foi escrito ("" = pt-BR)
 
     def texto_completo(self) -> str:
         return " ".join(f.texto for f in self.falas)
@@ -66,15 +67,18 @@ def quiz_valido(q: Any) -> dict[str, Any] | None:
     return {"pergunta": pergunta, "opcoes": opcoes, "correta": correta}
 
 
-def falas_do_quiz(quiz: dict[str, Any] | None) -> list[Fala]:
+def falas_do_quiz(quiz: dict[str, Any] | None, idioma: str | None = None) -> list[Fala]:
     """As duas falas narradas no fim do vídeo: a pergunta com as opções e, depois da contagem, a resposta."""
+    from .idiomas import info
     q = quiz_valido(quiz)
     if not q:
         return []
-    ops = " ".join(f"{LETRAS[i]}: {o.rstrip('.!?')}." for i, o in enumerate(q["opcoes"]))
+    pergunta, resposta = info(idioma)["quiz"]
+    o = [x.rstrip(".!?") for x in q["opcoes"]]
     c = q["correta"]
-    return [Fala(texto=f"Quiz rápido! {q['pergunta'].rstrip('?')}? {ops}", tipo="quiz_pergunta"),
-            Fala(texto=f"Resposta: letra {LETRAS[c]}, {q['opcoes'][c].rstrip('.!?')}!", tipo="quiz_resposta")]
+    return [Fala(texto=pergunta.format(pergunta=q["pergunta"].rstrip("?¿ ").lstrip("¿"), a=o[0], b=o[1], c=o[2]),
+                 tipo="quiz_pergunta"),
+            Fala(texto=resposta.format(letra=LETRAS[c], certa=o[c]), tipo="quiz_resposta")]
 
 
 @dataclass

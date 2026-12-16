@@ -80,7 +80,7 @@ class AlinhadorWhisper:
         # Passamos o áudio já carregado (16 kHz mono) em vez do caminho do arquivo: assim o
         # faster-whisper não usa o PyAV, que quebra quando a versão instalada não bate com a dele.
         segmentos, _ = self.modelo.transcribe(
-            carregar_16k(audio), language="pt", word_timestamps=True, vad_filter=False,
+            carregar_16k(audio), language=_lingua(roteiro), word_timestamps=True, vad_filter=False,
             initial_prompt=roteiro.texto_completo()[:800])
         reconhecidas = [Palavra(w.word.strip(), w.start, w.end)
                         for s in segmentos for w in (s.words or []) if normalizar(w.word)]
@@ -132,13 +132,18 @@ def casar(roteiro: Roteiro, reconhecidas: list[Palavra]) -> list[Palavra]:
     return res
 
 
-def transcrever(audio: Path, modelo: str = "small", dispositivo: str = "cpu") -> str:
+def _lingua(roteiro: Roteiro) -> str:
+    from .idiomas import info
+    return info(getattr(roteiro, "idioma", "") or None)["whisper"]
+
+
+def transcrever(audio: Path, modelo: str = "small", dispositivo: str = "cpu", lingua: str = "pt") -> str:
     """Transcreve um áudio curto (usado para registrar gravações no banco de vozes)."""
     from faster_whisper import WhisperModel
 
     tipo = "float16" if dispositivo == "cuda" else "int8"
     m = WhisperModel(modelo, device=dispositivo, compute_type=tipo)
-    segmentos, _ = m.transcribe(carregar_16k(audio), language="pt")
+    segmentos, _ = m.transcribe(carregar_16k(audio), language=lingua)
     return " ".join(s.text.strip() for s in segmentos).strip()
 
 

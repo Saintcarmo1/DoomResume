@@ -9,14 +9,15 @@ from . import MotorTTS
 class KokoroTTS(MotorTTS):
     taxa = 24000
 
-    def __init__(self, voz: str = "pm_alex", velocidade: float = 1.15, dispositivo: str = "cuda"):
+    def __init__(self, voz: str = "pm_alex", velocidade: float = 1.15, dispositivo: str = "cuda", lang: str = "p"):
         from kokoro import KPipeline  # importa só quando usado
 
         import torch
         if dispositivo == "cuda" and not torch.cuda.is_available():
             dispositivo = "cpu"
-        # lang_code 'p' = português do Brasil (fonética pelo espeak-ng embutido no misaki)
-        self.pipeline = KPipeline(lang_code="p", repo_id="hexgrad/Kokoro-82M", device=dispositivo)
+        # lang_code 'p' = português do Brasil (fonética pelo espeak-ng embutido no misaki); 'a' inglês
+        # americano, 'b' britânico, 'e' espanhol, 'f' francês, 'i' italiano (veja idiomas.py)
+        self.pipeline = KPipeline(lang_code=lang, repo_id="hexgrad/Kokoro-82M", device=dispositivo)
         self.voz = voz
         self.velocidade = velocidade
 

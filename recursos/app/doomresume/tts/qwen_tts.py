@@ -11,12 +11,11 @@ import numpy as np
 import soundfile as sf
 
 from .. import vozes
+from ..idiomas import IDIOMAS
 from . import MotorTTS
 
 IDIOMA = "Portuguese"
-SOTAQUE_BR = ("Speaks Brazilian Portuguese from São Paulo, Brazil, with a natural Brazilian accent: "
-              "open vowels, 'de' and 'te' pronounced 'dji' and 'tchi', final 's' soft like 's' (not 'sh'), "
-              "relaxed paulistano rhythm. Absolutely no European Portuguese (Portugal) accent.")
+SOTAQUE_BR = IDIOMAS["pt-BR"]["sotaque"]  # o padrão (cada idioma tem o seu em idiomas.py)
 BASE = "Qwen/Qwen3-TTS-12Hz-1.7B-Base"
 DESIGN = "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign"
 
@@ -111,7 +110,7 @@ class QwenTTS(MotorTTS):
         melhor, nota_melhor = None, None
         for tentativa in range(3):
             wavs, sr = self.modelo.generate_voice_clone(
-                text=texto, language=IDIOMA, voice_clone_prompt=self.prompt,
+                text=texto, language=getattr(self, "lingua", IDIOMA), voice_clone_prompt=self.prompt,
                 temperature=self.temperatura, max_new_tokens=limite_tokens)
             audio = _para_taxa(wavs[0], sr, self.taxa)
             nota = estranheza(len(audio) / self.taxa, esperado)
@@ -134,12 +133,14 @@ class ProjetistaQwen:
     def __init__(self, modelo: str = DESIGN, dispositivo: str = "cuda"):
         self.modelo = _carregar(modelo, dispositivo)
 
-    def projetar(self, texto: str, instrucao: str) -> tuple[np.ndarray, int]:
+    def projetar(self, texto: str, instrucao: str, idioma: str | None = None) -> tuple[np.ndarray, int]:
         # "Portuguese" sozinho costuma sair com sotaque de Portugal: toda voz criada aqui leva o
-        # sotaque brasileiro escrito na descrição (o clone depois copia o sotaque da referência).
-        if SOTAQUE_BR not in instrucao:
-            instrucao = f"{instrucao.rstrip('. ')}. {SOTAQUE_BR}"
-        wavs, sr = self.modelo.generate_voice_design(text=texto, instruct=instrucao, language=IDIOMA)
+        # sotaque do idioma escrito na descrição (o clone depois copia o sotaque da referência).
+        from ..idiomas import IDIOMAS, info
+        sotaque = info(idioma)["sotaque"]
+        if not any(i["sotaque"] in instrucao for i in IDIOMAS.values()):
+            instrucao = f"{instrucao.rstrip('. ')}. {sotaque}"
+        wavs, sr = self.modelo.generate_voice_design(text=texto, instruct=instrucao, language=info(idioma)["tts"])
         return np.asarray(wavs[0], dtype=np.float32).reshape(-1), int(sr)
 
     def liberar(self) -> None:

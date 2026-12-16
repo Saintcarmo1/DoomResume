@@ -21,7 +21,11 @@ async function api(caminho, opcoes = {}) {
   const r = await fetch(caminho, opcoes);
   if (!r.ok) {
     let msg = `Erro ${r.status}`;
-    try { msg = (await r.json()).detail || msg; } catch (_) { /* sem corpo */ }
+    try {
+      const d = (await r.json()).detail;
+      // erro de validação do FastAPI vem como lista: mostra só os textos
+      msg = Array.isArray(d) ? d.map((x) => x.msg || String(x)).join("; ") : (d || msg);
+    } catch (_) { /* sem corpo */ }
     throw new Error(msg);
   }
   return r.headers.get("content-type")?.includes("json") ? r.json() : r;
@@ -94,10 +98,35 @@ async function carregarSistema(primeira = false) {
 async function carregarProjetos() {
   try { S.projetos = await api("/api/projetos"); } catch (_) { return; }
   const box = $("#recentes");
-  box.innerHTML = S.projetos.slice(0, 12).map((p) =>
-    `<button class="nav${p.nome === S.projeto ? " on" : ""}" data-projeto="${esc(p.nome)}" title="${esc(p.material || p.nome)}">
-      <span class="ponto" style="background:${cor(p.nome)}"></span><span class="texto">${esc(p.titulo)}</span></button>`).join("")
+  box.innerHTML = S.projetos.filter((p) => !p.oculto).slice(0, 12).map((p) =>
+    `<div class="recente"><button class="nav${p.nome === S.projeto ? " on" : ""}" data-projeto="${esc(p.nome)}" title="${esc(p.material || p.nome)}">
+      <span class="ponto" style="background:${cor(p.nome)}"></span><span class="texto">${esc(p.titulo)}</span></button>
+      <button class="tirar-recente" data-tirar-recente="${esc(p.nome)}" title="Tirar dos Recentes ou apagar" aria-label="Tirar ${esc(p.titulo)} dos Recentes">×</button></div>`).join("")
     || `<div class="dica" style="padding: 0 12px">Nada ainda</div>`;
+}
+
+// Limpar a lista Recentes: só tirar da lista (os arquivos ficam) ou apagar o material e os vídeos de vez.
+function tirarRecente(nome) {
+  const p = (S.projetos || []).find((x) => x.nome === nome) || { titulo: nome, videos: 0 };
+  $("#recente-nome").textContent = p.titulo;
+  $("#recente-info").textContent = p.videos ? `${p.videos} vídeo${p.videos > 1 ? "s" : ""} na pasta saida\\${nome}. Tirar dos Recentes só esconde da lista: os arquivos ficam.` : `Pasta saida\\${nome}. Tirar dos Recentes só esconde da lista: os arquivos ficam.`;
+  const fim = async (rota, opcoes, msg) => {
+    $("#dlg-recente").close();
+    try {
+      await api(rota, opcoes);
+      if (S.projeto === nome) { S.projeto = null; S.info = null; localStorage.removeItem("projeto"); }
+      await carregarProjetos();
+      if (S.tela !== "novo" && !S.projeto) ir("novo");
+      aviso(msg);
+    } catch (e) { aviso(e.message, true); }
+  };
+  $("#recente-ocultar").onclick = () => fim(`/api/projetos/${encodeURIComponent(nome)}/ocultar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
+    "Tirado dos Recentes. Os arquivos continuam na pasta saida.");
+  $("#recente-apagar").onclick = () => {
+    if (!confirm(`Apagar "${p.titulo}" de vez? O material, os roteiros e os vídeos somem da pasta saida. Não dá para desfazer.`)) return;
+    fim(`/api/projetos/${encodeURIComponent(nome)}`, { method: "DELETE" }, "Material e vídeos apagados.");
+  };
+  $("#dlg-recente").showModal();
 }
 
 async function carregarProjeto(nome) {
@@ -136,17 +165,23 @@ function desenharOpcoes() {
   if (!modelos.includes(op.modelo)) modelos.unshift(op.modelo);
   $("#modelo").innerHTML = modelos.map((m) => `<option ${m === op.modelo ? "selected" : ""}>${esc(m)}</option>`).join("");
   pilulas($("#modos"), [["serie", "Série de vídeos"], ["unico", "Vídeo único"]], op.modo, (v) => { op.modo = v; desenharOpcoes(); });
+  // Idioma e sotaque: muda o roteiro, as legendas e quais vozes aparecem (cada idioma tem as suas).
+  const idiomas = s.idiomas || [{ id: "pt-BR", nome: "Português (Brasil)" }];
+  op.idioma = idiomas.some((i) => i.id === op.idioma) ? op.idioma : "pt-BR";
+  $("#idioma").innerHTML = idiomas.map((i) => `<option value="${esc(i.id)}" ${i.id === op.idioma ? "selected" : ""}>${esc(i.nome)}</option>`).join("");
+  const nomeIdioma = (idiomas.find((i) => i.id === op.idioma) || idiomas[0]).nome;
+  const vozesIdioma = s.vozes.filter((v) => (v.idioma || "pt-BR") === op.idioma);
   // A voz salva pode não existir mais (ou ainda não ter sido criada): fica com a primeira pronta.
-  if (s.vozes.length && !s.vozes.some((v) => v.id === op.voz)) op.voz = s.vozes[0].id;
-  $("#ouvir").hidden = !s.vozes.length;
-  if (!s.vozes.length) {
-    $("#vozes").innerHTML = `<span class="dica">Vozes novas ainda não criadas: usando a voz reserva (Kokoro)</span><button class="btn peq" data-ir="vozes">Criar vozes</button>`;
+  if (vozesIdioma.length && !vozesIdioma.some((v) => v.id === op.voz)) op.voz = vozesIdioma[0].id;
+  $("#ouvir").hidden = !vozesIdioma.length;
+  if (!vozesIdioma.length) {
+    $("#vozes").innerHTML = `<span class="dica">${op.idioma === "pt-BR" ? "Vozes novas ainda não criadas" : `Nenhuma voz em ${esc(nomeIdioma)} ainda`}: usando a voz reserva (Kokoro)</span><button class="btn peq" data-ir="vozes">Criar vozes</button>`;
     $("#vozes").querySelector("[data-ir]").onclick = () => ir("vozes");
-  } else if (s.vozes.length <= 4) {
-    pilulas($("#vozes"), s.vozes.map((v) => [v.id, v.nome]), op.voz, (v) => { op.voz = v; desenharOpcoes(); });
-    $("#vozes").querySelectorAll("button").forEach((b, i) => (b.title = s.vozes[i].descricao));
+  } else if (vozesIdioma.length <= 4) {
+    pilulas($("#vozes"), vozesIdioma.map((v) => [v.id, v.nome]), op.voz, (v) => { op.voz = v; desenharOpcoes(); });
+    $("#vozes").querySelectorAll("button").forEach((b, i) => (b.title = vozesIdioma[i].descricao));
   } else {
-    $("#vozes").innerHTML = `<select class="campo" id="voz-lista" aria-label="Voz">${s.vozes.map((v) =>
+    $("#vozes").innerHTML = `<select class="campo" id="voz-lista" aria-label="Voz">${vozesIdioma.map((v) =>
       `<option value="${esc(v.id)}" ${v.id === op.voz ? "selected" : ""} title="${esc(v.descricao)}">${esc(v.nome)}</option>`).join("")}</select>`;
     $("#voz-lista").onchange = (e) => (op.voz = e.target.value);
   }
@@ -154,9 +189,9 @@ function desenharOpcoes() {
   op.formato = op.formato === "dialogo" ? "dialogo" : "narrador";
   pilulas($("#formatos"), [["narrador", "Um narrador"], ["dialogo", "Diálogo (professor e aluno)"]], op.formato, (v) => { op.formato = v; desenharOpcoes(); });
   $("#linha-voz-b").hidden = op.formato !== "dialogo";
-  if (s.vozes.length && !s.vozes.some((v) => v.id === op.voz_dialogo)) op.voz_dialogo = (s.vozes.find((v) => v.id !== op.voz) || s.vozes[0]).id;
-  $("#voz-b").innerHTML = s.vozes.length
-    ? s.vozes.map((v) => `<option value="${esc(v.id)}" ${v.id === op.voz_dialogo ? "selected" : ""}>${esc(v.nome)}</option>`).join("")
+  if (vozesIdioma.length && !vozesIdioma.some((v) => v.id === op.voz_dialogo)) op.voz_dialogo = (vozesIdioma.find((v) => v.id !== op.voz) || vozesIdioma[0]).id;
+  $("#voz-b").innerHTML = vozesIdioma.length
+    ? vozesIdioma.map((v) => `<option value="${esc(v.id)}" ${v.id === op.voz_dialogo ? "selected" : ""}>${esc(v.nome)}</option>`).join("")
     : `<option value="">Voz reserva (Kokoro)</option>`;
   op.quiz = op.quiz !== false;
   $("#quiz").classList.toggle("on", op.quiz);
@@ -179,7 +214,8 @@ function desenharOpcoes() {
 function desenharResumoAvancadas() {
   const op = S.op, n = parseInt(op.episodios, 10);
   const formato = op.modo === "unico" ? "vídeo único" : n > 0 ? `série de ${n} vídeo${n > 1 ? "s" : ""}` : "série automática";
-  $("#avancadas-resumo").textContent = [op.modelo, formato, op.formato === "dialogo" ? "diálogo" : "",
+  const idi = op.idioma && op.idioma !== "pt-BR" ? ((S.sistema.idiomas || []).find((i) => i.id === op.idioma) || {}).nome : "";
+  $("#avancadas-resumo").textContent = [idi, op.modelo, formato, op.formato === "dialogo" ? "diálogo" : "",
     op.quiz === false ? "" : "com quiz", op.musica ? "com música" : "sem música"].filter(Boolean).join(" · ");
 }
 
@@ -578,7 +614,7 @@ function ligarFavoritos() {
 }
 
 // ------------------------------------------------------------------ verificar o PC (assistente da primeira vez)
-const ACOES_VERIF = { vozes: "Ir para Vozes", gameplay: "Adicionar", musica: "Adicionar", imagens: "Adicionar" };
+const ACOES_VERIF = { instalador: "Instalar o que falta", permissoes: "Consertar", vozes: "Ir para Vozes", gameplay: "Adicionar", musica: "Adicionar", imagens: "Adicionar" };
 
 async function verificarPC(automatico = false) {
   let d;
@@ -594,8 +630,19 @@ async function verificarPC(automatico = false) {
   $("#verificar-itens").innerHTML = d.itens.map((i) => `<div class="verif v-${i.estado}"><span class="bola">${i.estado === "ok" ? "✓" : "!"}</span>
     <div class="corpo"><strong>${esc(i.nome)}</strong><span>${esc(i.texto)}</span></div>
     ${i.acao && i.estado !== "ok" ? `<button type="button" class="btn peq" data-acao-verif="${esc(i.acao)}">${ACOES_VERIF[i.acao] || "Abrir"}</button>` : ""}</div>`).join("");
-  $("#verificar-itens").querySelectorAll("[data-acao-verif]").forEach((b) => (b.onclick = () => {
+  $("#verificar-itens").querySelectorAll("[data-acao-verif]").forEach((b) => (b.onclick = async () => {
     const acao = b.dataset.acaoVerif;
+    if (acao === "permissoes") {
+      b.disabled = true; b.textContent = "Confirme no Windows…";
+      try { await enviarJSON("/api/permissoes/consertar", "POST", {}); aviso("Permissões consertadas. Não precisa mais abrir como Administrador."); }
+      catch (e) { aviso(e.message, true); }
+      return verificarPC(false);
+    }
+    if (acao === "instalador") {
+      if (!confirm("O DoomResume vai fechar e abrir o instalador numa janela (instala o que falta: FFmpeg, Ollama, o modelo de IA...). No fim ele abre de novo sozinho. Continuar?")) return;
+      try { await enviarJSON("/api/instalador/abrir", "POST", {}); aviso("Abrindo o instalador…"); } catch (e) { aviso(e.message, true); }
+      return;
+    }
     $("#dlg-verificar").close();
     if (acao === "vozes") return ir("vozes");
     BIB.tipo = acao;
@@ -1049,6 +1096,31 @@ let ultimoErroSalvar = "";
 // terminado quando a janela abriu não geram aviso; os novos, sim (mesmo se um da fila emendou no outro).
 let vistos = null, timerTrabalho = null;
 
+// O DoomResume fechou (ou o PC desligou) no meio de um trabalho: oferece continuar de onde parou.
+function desenharInterrompidos() {
+  const itens = (S.trabalho && S.trabalho.interrompidos) || [];
+  const box = $("#interrompido");
+  box.hidden = !itens.length;
+  if (!itens.length) return;
+  const nomes = itens.map((i) => i.tipo === "vozes" ? "criar vozes" : (S.projetos || []).find((p) => p.nome === i.projeto)?.titulo || i.projeto);
+  $("#interrompido-texto").textContent = itens.length === 1
+    ? `O DoomResume fechou antes de terminar: ${nomes[0]}. O que já ficou pronto está salvo.`
+    : `O DoomResume fechou antes de terminar ${itens.length} trabalhos (${nomes.join(", ")}). O que já ficou pronto está salvo.`;
+}
+
+async function decidirInterrompidos(continuar) {
+  try {
+    const r = await enviarJSON(`/api/interrompidos/${continuar ? "continuar" : "descartar"}`, "POST", {});
+    S.trabalho = r;
+    desenharInterrompidos();
+    if (continuar) {
+      if (r.erros && r.erros.length) aviso(`Não deu para continuar: ${r.erros.join(" · ")}`, true);
+      if (r.retomados) { aviso("Continuando de onde parou."); ir("gerando"); }
+    }
+    acompanhar();
+  } catch (e) { aviso(e.message, true); }
+}
+
 async function acompanhar() {
   clearTimeout(timerTrabalho);
   try { S.trabalho = await api("/api/trabalho"); } catch (_) { /* servidor reiniciando */ }
@@ -1061,6 +1133,7 @@ async function acompanhar() {
     for (const h of novos) await terminou(h, novos.length > 1 || t.estado === "rodando");
     desenharSelo();
     desenharFilaDica();
+    desenharInterrompidos();
     if (S.tela === "gerando") desenharTrabalho();
   }
   timerTrabalho = setTimeout(acompanhar, t && t.estado === "rodando" ? 1000 : 4000);
@@ -1281,7 +1354,11 @@ function abrirPedaco() {
 // ------------------------------------------------------------------ eventos
 function ligar() {
   document.querySelectorAll("[data-ir]").forEach((b) => (b.onclick = async () => { if (S.tela === "roteiros") await salvarAgora(); ir(b.dataset.ir); }));
+  $("#interrompido-continuar").onclick = () => decidirInterrompidos(true);
+  $("#interrompido-descartar").onclick = () => decidirInterrompidos(false);
   $("#recentes").onclick = async (ev) => {
+    const x = ev.target.closest("[data-tirar-recente]");
+    if (x) return tirarRecente(x.dataset.tirarRecente);
     const b = ev.target.closest("[data-projeto]");
     if (!b) return;
     if (S.tela === "roteiros") await salvarAgora();
@@ -1319,6 +1396,11 @@ function ligar() {
   $("#musica").onclick = () => { S.op.musica = !S.op.musica; desenharOpcoes(); };
   $("#quiz").onclick = () => { S.op.quiz = S.op.quiz === false; desenharOpcoes(); };
   $("#voz-b").onchange = (e) => (S.op.voz_dialogo = e.target.value);
+  $("#idioma").onchange = (e) => {
+    S.op.idioma = e.target.value;
+    enviarJSON("/api/preferencias", "POST", { idioma: S.op.idioma }).catch(() => {});  // a página Vozes segue o idioma
+    desenharOpcoes();
+  };
   $("#ouvir").onclick = (e) => tocarAmostra(null, e.currentTarget);
   $("#instrucoes").oninput = (e) => (S.op.instrucoes = e.target.value);
   $("#perfil").onchange = (e) => { S.op.perfil = e.target.value; desenharVelocidade(); desenharFavoritos(); };
@@ -1639,7 +1721,10 @@ function ligarPersonalidades() {
 // ------------------------------------------------------------------ vozes
 async function carregarVozes() {
   let d;
-  try { d = await api("/api/vozes"); } catch (e) { return aviso(e.message, true); }
+  try { d = await api(`/api/vozes?idioma=${encodeURIComponent(S.op.idioma || "")}`); } catch (e) { return aviso(e.message, true); }
+  const idi = ((S.sistema && S.sistema.idiomas) || []).find((i) => i.id === d.idioma);
+  if (S.tela === "vozes") $("#subtitulo").textContent = d.idioma && d.idioma !== "pt-BR" && idi
+    ? `Vozes em ${idi.nome} (troque o idioma em Novo material > Opções avançadas)` : "Escolha, crie ou clone a voz do narrador";
   $("#vozes-indisponivel").hidden = d.disponivel;
   $("#grade-vozes").hidden = $("#lateral-vozes").hidden = !d.disponivel;
   if (!d.disponivel) return;
@@ -1731,7 +1816,8 @@ function criarCatalogo() {
 
 async function rodarVozes(nomes, refazer) {
   try {
-    S.trabalho = await enviarJSON("/api/vozes/criar-catalogo", "POST", nomes ? { nomes, refazer } : {});
+    const idioma = S.op.idioma || "pt-BR";
+    S.trabalho = await enviarJSON("/api/vozes/criar-catalogo", "POST", nomes ? { nomes, refazer, idioma } : { idioma });
     ir("gerando");
     acompanhar();
   } catch (e) { aviso(e.message, true); }

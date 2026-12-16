@@ -6,12 +6,12 @@
 
 <p align="center">
   Transforma material de estudo em vídeos curtos no estilo doomscrolling.<br>
-  <b>Versão 0.4.0</b> · 100% local · Windows + placa NVIDIA
+  <b>Versão 0.9.0</b> · 100% local · Windows + placa NVIDIA
 </p>
 
 ---
 
-Você entrega um PDF (ou DOCX, TXT, MD) e o DoomResume devolve uma **série de vídeos verticais de ~1 minuto** que, juntos, cobrem o assunto inteiro: gameplay no fundo, uma voz de IA narrando rápido, legendas gigantes palavra por palavra e memes pipocando na tela. Também dá para pedir um vídeo único mais longo.
+Você entrega um PDF (ou Word, PowerPoint, TXT, MD, fotos do caderno ou o link de uma página) e o DoomResume devolve uma **série de vídeos verticais de ~1 minuto** que, juntos, cobrem o assunto inteiro: gameplay no fundo, uma voz de IA narrando rápido, legendas gigantes palavra por palavra e memes pipocando na tela. Também dá para pedir um vídeo único mais longo.
 
 Tudo roda no seu PC: nenhuma API paga, nenhum arquivo sai da máquina.
 
@@ -41,13 +41,11 @@ Tudo roda no seu PC: nenhuma API paga, nenhum arquivo sai da máquina.
 
 ## Instalação
 
-O passo a passo completo, com os comandos, está em **[recursos/docs/INSTALACAO_WINDOWS.md](recursos/docs/INSTALACAO_WINDOWS.md)**. Em resumo:
+1. Baixe o DoomResume (o `.zip` da última versão em Releases, ou `git clone https://github.com/Saintcarmo1/doomstudy`) e coloque a pasta onde quiser, por exemplo `F:\Programas\doomstudy`.
+2. Dê dois cliques no **`DoomResume.exe`**. Se faltar o Python, ele oferece **instalar tudo**: uma janela instala o Python, o Git, o FFmpeg, o Ollama, o torch com a placa de vídeo, as bibliotecas e o modelo de IA (uns 9 GB), cria os atalhos com o ícone na Área de trabalho e no Menu Iniciar e abre o programa no fim. Não precisa de Administrador.
+3. Para rodar o instalador de novo (por exemplo, para consertar algo), use **Verificar o PC > Instalar o que falta**, ou clique com o botão direito em `recursos\app\instalador\instalar.ps1` > **Executar com o PowerShell**. O que já está instalado fica como está; o registro fica em `recursos\instalador.log`.
 
-1. Instale o **Python 3.12**, o **FFmpeg** (`winget install Gyan.FFmpeg`), o **Git** e o **Ollama**.
-2. Baixe o modelo que escreve os roteiros: `ollama pull qwen3:14b`.
-3. Baixe o DoomResume: `git clone https://github.com/Saintcarmo1/doomstudy F:\Programas\doomstudy`.
-4. Instale as bibliotecas do Python (o guia mostra os comandos com o torch para a placa de vídeo).
-5. Dê dois cliques no **`DoomResume.exe`**.
+O passo a passo manual, com os comandos, continua em **[recursos/docs/INSTALACAO_WINDOWS.md](recursos/docs/INSTALACAO_WINDOWS.md)**.
 
 ## Primeiro uso
 
@@ -69,12 +67,13 @@ Para gerar sem revisar, use **⚡ Gerar rápido** na tela Novo material.
 
 | Tela | Para que serve |
 |---|---|
-| **Novo material** | Arrastar o material, escolher um dos **Favoritos** e gerar. Em **Opções avançadas** (fechadas por padrão, com um resumo do que está valendo) ficam o modelo de IA, o formato (série ou vídeo único), a quantidade de vídeos, a voz, a personalidade, a velocidade da fala, o gameplay, a música e as instruções livres para o roteiro. **Quem fala**: um narrador ou **diálogo** (professor que explica e aluno confuso que pergunta, cada um com sua voz e cor de legenda). **Quiz no fim do vídeo**: pergunta com 3 opções, contagem 3-2-1 e a resposta. O material pode ser PDF, Word, **PowerPoint** (com as anotações), TXT/MD, **fotos do caderno** (arraste várias: viram um material só, lido pela IA de visão) ou o **link de uma página** (Wikipédia, artigo...). |
+| **Novo material** | Arrastar o material, escolher um dos **Favoritos** e gerar. Em **Opções avançadas** (fechadas por padrão, com um resumo do que está valendo) ficam o modelo de IA, o formato (série ou vídeo único), a quantidade de vídeos, a voz, a personalidade, a velocidade da fala, o gameplay, a música e as instruções livres para o roteiro. **Idioma e sotaque**: português do Brasil ou de Portugal, espanhol (América Latina ou Espanha), inglês (EUA ou Reino Unido), francês ou italiano; muda o roteiro, as legendas, o quiz e as vozes. **Quem fala**: um narrador ou **diálogo** (professor que explica e aluno confuso que pergunta, cada um com sua voz e cor de legenda). **Quiz no fim do vídeo**: pergunta com 3 opções, contagem 3-2-1 e a resposta. O material pode ser PDF, Word, **PowerPoint** (com as anotações), TXT/MD, **fotos do caderno** (arraste várias: viram um material só, lido pela IA de visão) ou o **link de uma página** (Wikipédia, artigo...). |
 | **Roteiros** | Aba **Texto**: escolher entre **3 títulos e 3 ganchos** de abertura sugeridos, editar as falas, trocar quem fala (PROF/ALUNO) no diálogo, editar o quiz, **Conferir com o material** (marca em amarelo palavras e números que não aparecem no material, para achar o que a IA inventou), mudar a ordem (arrastando ou com Alt + setas) e ouvir uma fala. Aba **Imagens**: escolher a imagem de cada fala, com miniatura, aviso de imagem faltando, sugestões e envio na hora. Tudo é salvo sozinho, e só o que mudou é narrado de novo. |
-| **Gerando** | Etapas, tempo e registro ao vivo, com botão de parar. Embaixo, a **fila** (tirar um item ou **Parar tudo**) e os trabalhos terminados, com atalho para ver o resultado. |
+| **Gerando** | Etapas, tempo e registro ao vivo, com botão de parar. Se o DoomResume fechar no meio (ou o PC desligar), na próxima vez aparece **Continuar de onde parou**: o que já estava pronto é aproveitado. Os erros aparecem explicados, com o que fazer. Embaixo, a **fila** (tirar um item ou **Parar tudo**) e os trabalhos terminados, com atalho para ver o resultado. |
 | **Vídeos** | Assistir no formato de celular, trocar o gameplay ou a voz de uma parte só e abrir a pasta. **Refazer um pedaço** narra de novo só as falas que saíram estranhas (com a mesma voz). **Postar…** mostra a legenda do post com hashtags (editável, fica salva) e exporta vídeo, legenda e capa para `saida\<material>\postar\`. |
 | **Personalidades** | Perfis prontos (tsundere, vovô rabugento...) e os seus, montados com traços, emoção, intensidade, ritmo, gírias, humor e bordão. A personalidade muda o jeito de escrever e de falar, nunca o conteúdo. |
-| **Vozes** | Preparar o motor de vozes, ouvir o banco de vozes, criar ou atualizar **só as vozes que você escolher** (ou uma só, pelo botão da própria voz), criar uma voz pela descrição ou clonar de uma gravação de 10 a 30 s (só de quem autorizou). |
+| **Vozes** | Mostra as vozes do idioma escolhido em Novo material (cada idioma tem as suas, com o sotaque de lá). Preparar o motor de vozes, ouvir o banco de vozes, criar ou atualizar **só as vozes que você escolher** (ou uma só, pelo botão da própria voz), criar uma voz pela descrição ou clonar de uma gravação de 10 a 30 s (só de quem autorizou). |
+| **Recentes** (barra lateral) | Passe o mouse e clique no **×** para **tirar da lista** (os arquivos ficam) ou **apagar de vez** o material e os vídeos. Mandar o mesmo material de novo o traz de volta. |
 | **Biblioteca** | Abas **Gameplay** (miniatura, prévia ao passar o mouse, duração), **Músicas** (ouvir) e **Imagens**. Adicione arquivos pelo botão ou arrastando para a janela, apague, ou desligue a chavinha para um gameplay ou música sair do sorteio sem apagar. |
 
 No pé da barra lateral ficam o **Verificar o PC** (Ollama, modelo, placa de vídeo, FFmpeg, vozes, gameplay, música e imagens, cada um com o botão que resolve), a **Pasta de saída**, a luz do Ollama e a versão, com **Procurar atualizações**.
@@ -137,12 +136,14 @@ O DoomResume procura versão nova ao abrir e a cada 30 minutos. Para procurar na
 |---|---|
 | Luz do Ollama vermelha ou "Ollama não respondeu" | Abra o app do Ollama (ou rode `ollama serve`). |
 | O `DoomResume.exe` avisa que fechou com erro | O motivo está no fim de `recursos\interface.log`. Para ver ao vivo, rode `python recursos\app\interface.py`. |
-| O `.exe` não acha o Python | Escreva o caminho do `pythonw.exe` na primeira linha de `recursos\python.txt` (veja com `where pythonw`). |
+| O `.exe` não acha o Python | Aceite o instalador que ele oferece. Ou escreva o caminho do `pythonw.exe` na primeira linha de `recursos\python.txt` (veja com `where pythonw`). |
 | A voz saiu robótica | O motor de vozes ainda não está pronto e ele usou a voz reserva (Kokoro). Termine os passos da página Vozes. |
 | A voz saiu com sotaque de Portugal | Vozes criadas antes da 0.7.1 aparecem com a etiqueta **SOTAQUE ANTIGO** na página Vozes. Clique em **Atualizar esta voz** na voz que você usa, ou em **Criar ou atualizar** no topo para escolher quais. Se ainda puxar para Portugal, clone uma gravação sua de 20 s falando com o seu sotaque. |
 | Saíram vídeos demais para um material pequeno | No automático é no máximo 1 vídeo a cada 5 mil caracteres (`roteiro.caracteres_por_video` no `config.yaml`). Para um número fixo, escolha a quantidade nas Opções avançadas. |
 | Fotos do caderno não são lidas | Elas usam um modelo de visão no Ollama. Rode `ollama pull qwen3-vl:8b` (o Verificar o PC avisa). Para usar outro, mude `roteiro.modelo_visao` no `config.yaml`. |
 | O roteiro falou algo que não está no material | Em Roteiros, clique em **Conferir com o material** e corrija as falas marcadas. É uma checagem por palavras: comparações e piadas também aparecem, confira com calma. |
+| Só funciona abrindo como Administrador | Alguma pasta foi criada rodando como Administrador. Clique em **Verificar o PC > Consertar** (o Windows pede confirmação uma vez) e abra normalmente daí em diante. |
+| Vozes em outro idioma saem com sotaque errado | Cada idioma tem as próprias vozes: na página Vozes (com o idioma escolhido em Novo material) clique em **Criar ou atualizar**. Até lá o vídeo usa a voz reserva do Kokoro daquele idioma. |
 | A instalação do motor de vozes falhou | O motivo está em `recursos\instalacao.log`. |
 | Legendas sem a fonte Anton | O FFmpeg precisa ter libass. A versão do `winget install Gyan.FFmpeg` tem. |
 | PDF escaneado (só imagem) | Passe ele por um OCR antes, por exemplo o `ocrmypdf`. |
@@ -196,6 +197,8 @@ recursos\app\
 │   ├── instalacao.py      instala o motor de vozes e bibliotecas sem trocar o torch com CUDA
 │   ├── leitura.py         extrai o texto (PDF, Word, PowerPoint, fotos via IA de visão, páginas web)
 │   ├── checagem.py        confere as falas contra o material (palavras inventadas)
+│   ├── idiomas.py         idiomas e sotaques: roteiro, Whisper, quiz, vozes e Kokoro de cada um
+│   ├── erros.py           erros técnicos viram mensagens claras; permissões das pastas
 │   ├── roteirista.py      resumo → plano da série → roteiros
 │   ├── favoritos.py       estilos de roteiro e os 3 favoritos
 │   ├── biblioteca.py      gameplay, músicas e imagens: ligados/desligados, miniaturas, duração
@@ -213,6 +216,7 @@ recursos\app\
 ├── prompts\               prompts do roteiro, estilos de fábrica e catálogo de personalidades
 ├── fontes\                fonte Anton das legendas
 ├── lancador\              código do DoomResume.exe (C), ícone e scripts para compilar
+├── instalador\            instalar.ps1: instala o que falta, cria os atalhos e abre o programa
 └── tests\
 ```
 
@@ -230,6 +234,7 @@ python recursos\app\tests\teste_revisao.py         # correções da revisão 0.3
 python recursos\app\tests\teste_etapa2.py          # favoritos, Roteiros, Verificar o PC, Biblioteca, fila, refazer fala, postar
 python recursos\app\tests\teste_sotaque_episodios.py # sotaque brasileiro e número de vídeos no automático
 python recursos\app\tests\teste_etapa3.py          # diálogo, quiz, ganchos/títulos, checagem, PowerPoint, fotos, link, vozes escolhidas
+python recursos\app\tests\teste_09.py              # idioma, erros claros, retomar interrompidos, Recentes, permissões
 ```
 
 ### Publicar uma versão
