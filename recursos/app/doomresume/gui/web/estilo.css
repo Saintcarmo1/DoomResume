@@ -420,3 +420,12 @@ label.btn.desligado { opacity: .45; pointer-events: none; }
 .fila-item .nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13.5px; }
 .fila-item .dica { flex: none; }
 .fila-dica { text-align: right; margin-top: 6px; }
+
+/* refazer um pedaço (tela Vídeos) */
+.pedacos { max-height: 52vh; overflow: auto; padding: 6px 12px; }
+.pedaco { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.pedaco:first-child { border-top: 0; }
+.pedaco .tempo { font-size: 11.5px; color: var(--tx2); font-variant-numeric: tabular-nums; flex: none; width: 38px; }
+.pedaco .txt { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.35; }
+.pedaco.marcada .txt { color: var(--acc); font-weight: 600; }
+.pedaco .tocar { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--accbg); color: var(--acc); cursor: pointer; }

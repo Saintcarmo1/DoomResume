@@ -159,6 +159,23 @@ video: {{encoder: libx264}}
     assert cli.get(f"/api/projetos/{nome}").json()["videos"] == 2
     assert (Path(servidor.pasta_projeto(nome)) / "videos").stat().st_mtime >= antes
 
+    # refazer só uma fala do vídeo 2 (e, com um trabalho rodando, o pedido seguinte entra na fila)
+    ep2 = cli.get(f"/api/projetos/{nome}").json()["lista"][1]
+    assert len(ep2["narradas"]) >= 2 and ep2["narradas"][1]["inicio"] > 0, ep2["narradas"]
+    assert cli.post("/api/gerar", json={"projeto": nome, "opcoes": op, "refazer": "falas", "episodios": [2]}).status_code == 400
+    r1 = cli.post("/api/gerar", json={"projeto": nome, "opcoes": op, "refazer": "falas", "episodios": [2], "falas": [1]})
+    r2 = cli.post("/api/gerar", json={"projeto": nome, "opcoes": op, "refazer": "video", "episodios": [1], "fila": True})
+    assert r1.status_code == 200 and r2.status_code == 200, (r1.text, r2.text)
+    t = esperar(cli)
+    for _ in range(600):
+        t = cli.get("/api/trabalho").json()
+        if t["estado"] != "rodando" and not t["fila"]:
+            break
+        time.sleep(0.5)
+    assert [h["estado"] for h in t["historico"][:2]] == ["pronto", "pronto"], t["historico"]
+    p = cli.get(f"/api/projetos/{nome}").json()
+    assert p["videos"] == 2 and p["lista"][1]["narradas"][0] == ep2["narradas"][0], p["lista"][1]["narradas"]
+
     # personalidades: catálogo, prévia, salvar e apagar um perfil meu
     d = cli.get("/api/personalidades").json()
     assert d["disponivel"] and d["prontos"] and len(d["grupos"]) >= 3, d.keys()

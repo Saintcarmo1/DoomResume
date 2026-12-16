@@ -205,6 +205,9 @@
           <button class="btn peq" id="outro-gameplay">Outro gameplay</button>
         </div>
         <div class="acoes-video">
+          <button class="btn peq" id="refazer-pedaco" title="Uma fala saiu estranha? Narre de novo só ela">Refazer um pedaço</button>
+        </div>
+        <div class="acoes-video">
           <select class="campo" id="voz-troca" aria-label="Nova voz"></select>
           <button class="btn peq" id="trocar-voz">Trocar voz</button>
         </div>
@@ -347,6 +350,19 @@
   </form>
 </dialog>
 
+<dialog class="dialogo" id="dlg-pedaco" aria-labelledby="dlg-pedaco-titulo">
+  <form method="dialog" class="dialogo-corpo">
+    <h2 id="dlg-pedaco-titulo">Refazer um pedaço</h2>
+    <div class="dica" style="margin: -8px 0 12px">Marque as falas que saíram estranhas (sotaque, palavra engolida, ruído). Só elas são narradas de novo, com a mesma voz; o resto do vídeo fica igual. Clique no ▶ para ouvir o trecho.</div>
+    <div class="cartao pedacos" id="pedaco-lista"></div>
+    <div class="dialogo-pe">
+      <span class="dica" id="pedaco-conta"></span>
+      <span style="flex: 1"></span>
+      <button type="button" class="btn" id="pedaco-cancelar">Cancelar</button>
+      <button type="button" class="btn pri" id="pedaco-ok" disabled>Refazer</button>
+    </div>
+  </form>
+</dialog>
 <dialog class="dialogo" id="dlg-verificar" aria-labelledby="dlg-verificar-titulo">
   <form method="dialog" class="dialogo-corpo">
     <h2 id="dlg-verificar-titulo">Tudo pronto para gerar vídeos?</h2>

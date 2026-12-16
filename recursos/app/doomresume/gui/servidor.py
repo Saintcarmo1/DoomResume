@@ -117,8 +117,9 @@ class Pedido(BaseModel):
     projeto: str
     opcoes: Opcoes = Opcoes()
     so_roteiro: bool = False
-    refazer: str = ""                 # "", tudo, roteiro, narracao, video
+    refazer: str = ""                 # "", tudo, roteiro, narracao, video, falas
     episodios: Optional[list[int]] = None
+    falas: Optional[list[int]] = None  # refazer="falas": quais falas (0, 1, ...) do único episódio pedido
     fila: bool = False                # se já tiver um trabalho rodando, entra na fila em vez de dar erro
 
 
@@ -659,6 +660,9 @@ def criar_app() -> FastAPI:
             eps.append({
                 "numero": i, "titulo": (rot or ep).get("titulo", ep.get("titulo", "")),
                 "roteiro": rot, "duracao": tempos.get("duracao") if tempos else None,
+                # o que foi narrado, com o tempo de cada fala no vídeo (para refazer só uma fala)
+                "narradas": [{"texto": f.get("texto", ""), "inicio": f.get("inicio", 0), "fim": f.get("fim", 0)}
+                             for f in ((tempos or {}).get("roteiro") or {}).get("falas", [])],
                 "video": f"/arquivos/{nome}/videos/{videos[0].name}" if videos else None,
                 "capa": f"/api/projetos/{nome}/capa/{i}" if videos else None,
             })
@@ -693,7 +697,9 @@ def criar_app() -> FastAPI:
         if not so:  # trocar a voz de um vídeo só não muda a voz padrão
             salvar_preferencias(ped.opcoes)
         cfg = montar_config(ped.opcoes)  # as opções valem como estavam na hora do pedido, mesmo na fila
-        refazer = ped.refazer if ped.refazer in ("tudo", "roteiro", "narracao", "video") else ""
+        refazer = ped.refazer if ped.refazer in ("tudo", "roteiro", "narracao", "video", "falas") else ""
+        if refazer == "falas" and (not so or len(so) != 1 or not ped.falas):
+            raise HTTPException(400, "Para refazer falas, escolha um vídeo e pelo menos uma fala.")
 
         def alvo():
             nonlocal refazer
@@ -705,8 +711,10 @@ def criar_app() -> FastAPI:
             elif so and refazer == "video":
                 apagar_videos(p, so)
                 refazer = ""
-            pipe = PipelineDaTela(trabalho, cfg, mat, refazer, so)
+            pipe = PipelineDaTela(trabalho, cfg, mat, "" if refazer == "falas" else refazer, so)
             pipe.pasta = p  # o projeto já existe com esse nome
+            if refazer == "falas":  # narra de novo só essas falas; o resto do pipeline refaz legendas e vídeo
+                pipe.refazer_falas(next(iter(so)), ped.falas)
             pipe.rodar(ped.so_roteiro)
 
         posicao = trabalho.iniciar(ped.projeto, "roteiro" if ped.so_roteiro else "videos", alvo, fila=ped.fila)

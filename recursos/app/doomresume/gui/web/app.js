@@ -271,12 +271,12 @@ async function enviarArquivo(arq) {
   } catch (e) { aviso(e.message, true); }
 }
 
-async function gerar({ soRoteiro = false, refazer = "", episodios = null, opcoes = null } = {}) {
+async function gerar({ soRoteiro = false, refazer = "", episodios = null, opcoes = null, falas = null } = {}) {
   if (!S.projeto) return aviso("Escolha um material primeiro.", true);
   if (!S.sistema.ollama && (soRoteiro || !S.info || !S.info.roteiros)) return aviso("O Ollama não está respondendo. Abra o Ollama e tente de novo.", true);
   try {
     const r = await enviarJSON("/api/gerar", "POST", {
-      projeto: S.projeto, opcoes: opcoes || S.op, so_roteiro: soRoteiro, refazer, episodios, fila: true,
+      projeto: S.projeto, opcoes: opcoes || S.op, so_roteiro: soRoteiro, refazer, episodios, falas, fila: true,
     });
     S.trabalho = r;
     if (r.posicao_na_fila) {
@@ -1061,7 +1061,47 @@ function desenharVideos() {
   }
   const temVideo = !!(ep && ep.video);
   $("#outro-gameplay").disabled = $("#trocar-voz").disabled = !temVideo;
+  $("#refazer-pedaco").disabled = !(temVideo && ep.narradas && ep.narradas.length);
   $("#abrir-pasta").disabled = !S.projeto;
+}
+
+// Refazer só algumas falas de um vídeo: escolhe no diálogo, ouve o trecho no próprio vídeo.
+let pararTrecho = null;
+function abrirPedaco() {
+  const ep = (S.info ? S.info.lista : []).find((e) => e.numero === S.vid);
+  if (!ep || !ep.narradas || !ep.narradas.length) return;
+  const marcadas = new Set();
+  const video = $("#celular video");
+  const lista = $("#pedaco-lista");
+  lista.innerHTML = ep.narradas.map((f, i) => `<label class="pedaco" data-i="${i}">
+    <input type="checkbox" data-marca="${i}"><span class="tempo">${fmtTempo(Math.floor(f.inicio))}</span>
+    <span class="txt">${esc(f.texto)}</span>
+    <button type="button" class="tocar" data-tocar="${i}" title="Ouvir este trecho" aria-label="Ouvir a fala ${i + 1}">▶</button></label>`).join("");
+  const contar = () => {
+    $("#pedaco-conta").textContent = marcadas.size ? `${marcadas.size} fala${marcadas.size > 1 ? "s" : ""} para refazer` : "";
+    $("#pedaco-ok").disabled = !marcadas.size;
+    lista.querySelectorAll(".pedaco").forEach((l) => l.classList.toggle("marcada", marcadas.has(+l.dataset.i)));
+  };
+  lista.querySelectorAll("[data-marca]").forEach((c) => (c.onchange = () => { (c.checked ? marcadas.add : marcadas.delete).call(marcadas, +c.dataset.marca); contar(); }));
+  lista.querySelectorAll("[data-tocar]").forEach((b) => (b.onclick = (e) => {
+    e.preventDefault();
+    if (!video) return;
+    const f = ep.narradas[+b.dataset.tocar];
+    if (pararTrecho) video.removeEventListener("timeupdate", pararTrecho);
+    pararTrecho = () => { if (video.currentTime >= f.fim + 0.15) { video.pause(); video.removeEventListener("timeupdate", pararTrecho); pararTrecho = null; } };
+    video.currentTime = Math.max(0, f.inicio - 0.05);
+    video.addEventListener("timeupdate", pararTrecho);
+    video.play().catch(() => {});
+  }));
+  contar();
+  const dlg = $("#dlg-pedaco");
+  $("#pedaco-cancelar").onclick = () => dlg.close();
+  $("#pedaco-ok").onclick = () => {
+    dlg.close();
+    gerar({ refazer: "falas", episodios: [ep.numero], falas: [...marcadas].sort((a, b) => a - b) });
+  };
+  dlg.onclose = () => { if (video) video.pause(); };
+  dlg.showModal();
 }
 
 // ------------------------------------------------------------------ eventos
@@ -1128,6 +1168,7 @@ function ligar() {
   $("#parar").onclick = () => enviarJSON("/api/trabalho/parar", "POST", {}).then(() => aviso("Parando no próximo passo…"));
 
   $("#abrir-pasta").onclick = () => enviarJSON("/api/abrir-pasta", "POST", { projeto: S.projeto }).catch((e) => aviso(e.message, true));
+  $("#refazer-pedaco").onclick = abrirPedaco;
   $("#outro-gameplay").onclick = () => gerar({ refazer: "video", episodios: [S.vid] });
   $("#trocar-voz").onclick = () => gerar({ refazer: "narracao", episodios: [S.vid], opcoes: { ...S.op, voz: $("#voz-troca").value, voz_explicita: true } });
 }

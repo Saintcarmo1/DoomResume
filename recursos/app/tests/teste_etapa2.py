@@ -228,6 +228,58 @@ def teste_fila() -> None:
     print("OK fila de trabalhos")
 
 
+def teste_refazer_falas() -> None:
+    import numpy as np
+    import soundfile as sf
+
+    from doomresume.gui.servidor import carregar
+    from doomresume.modelos import Roteiro
+    from doomresume.pipeline import Pipeline
+    from doomresume.roteirista import ler_json, salvar_json
+    from doomresume.tts import assinatura_cfg, criar_motor, narrar_roteiro
+
+    cfg = carregar()
+    pipe = Pipeline(cfg, TMP / "material.txt")
+    ep = pipe.pasta / "ep01"
+    rot = Roteiro.de_dict({"numero": 1, "total": 1, "titulo": "Teste", "falas": [
+        {"texto": "Primeira fala do vídeo."}, {"texto": "Essa aqui saiu estranha."}, {"texto": "E a última fala."}]})
+    motor = criar_motor(cfg)
+    dur = narrar_roteiro(motor, rot, ep / "narracao.wav", 0.1)
+    salvar_json(ep / "roteiro_tempos.json", {"duracao": dur, "voz": motor.assinatura, "roteiro": rot.para_dict()})
+    (pipe.pasta / "videos").mkdir(parents=True, exist_ok=True)
+    (pipe.pasta / "videos" / "01 - Teste.mp4").write_bytes(b"x")
+    (ep / "palavras.json").write_text("[]")
+    antes = ler_json(ep / "roteiro_tempos.json")["roteiro"]["falas"]
+    audio_antes, taxa = sf.read(ep / "narracao.wav", dtype="float32")
+
+    # muda a voz padrão depois: refazer usa a voz com que o vídeo foi narrado
+    cfg["narracao"]["velocidade"] = 1.5
+    pipe.cfg = cfg
+    rot.falas[1].texto = "Essa aqui saiu estranha mas agora ficou bem mais comprida que antes."
+    d = ler_json(ep / "roteiro_tempos.json")
+    d["roteiro"]["falas"][1]["texto"] = rot.falas[1].texto
+    salvar_json(ep / "roteiro_tempos.json", d)
+    pipe.refazer_falas(1, [1, 99])
+    depois = ler_json(ep / "roteiro_tempos.json")
+    f = depois["roteiro"]["falas"]
+    audio, _ = sf.read(ep / "narracao.wav", dtype="float32")
+    assert depois["voz"] == motor.assinatura and assinatura_cfg(pipe.cfg) == motor.assinatura
+    assert abs(depois["duracao"] - len(audio) / taxa) < 0.01
+    assert f[0] == antes[0], "a primeira fala não devia mudar"
+    a0 = int(round(antes[0]["fim"] * taxa))
+    assert np.allclose(audio[:a0], audio_antes[:a0]), "o áudio antes da fala refeita mudou"
+    delta = (f[1]["fim"] - f[1]["inicio"]) - (antes[1]["fim"] - antes[1]["inicio"])
+    assert delta > 0.5, delta
+    assert abs(f[2]["inicio"] - (antes[2]["inicio"] + delta)) < 0.01
+    assert not (ep / "palavras.json").exists() and not list((pipe.pasta / "videos").glob("01 - *"))
+    try:
+        pipe.refazer_falas(1, [])
+        raise AssertionError("sem falas devia recusar")
+    except RuntimeError:
+        pass
+    print("OK refazer só uma fala")
+
+
 def main() -> None:
     try:
         cli = TestClient(criar_app())
@@ -236,6 +288,7 @@ def main() -> None:
         teste_verificacao(cli)
         teste_biblioteca(cli)
         teste_fila()
+        teste_refazer_falas()
     finally:
         shutil.rmtree(TMP, ignore_errors=True)
 
