@@ -33,12 +33,16 @@ _SOBRAS = ["doomresume", "tests", "prompts", "fonts", "assets"]
 
 
 def preparar(log=print) -> None:
-    os.environ.setdefault("HF_HOME", str(MODELOS / "huggingface"))
-    os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")  # aviso inofensivo no Windows
     try:
         migrar(log)
     except Exception as e:  # nunca impede o programa de abrir
         log(f"[organização] não deu para mover tudo para recursos/: {e}")
+    cache = MODELOS / "huggingface"
+    antigo = RAIZ / "modelos" / "huggingface"
+    if not cache.exists() and antigo.exists():
+        cache = antigo  # a mudança ainda não aconteceu (arquivo em uso): usa o lugar antigo, sem baixar de novo
+    os.environ.setdefault("HF_HOME", str(cache))
+    os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")  # aviso inofensivo no Windows
 
 
 def migrar(log=print, raiz: Path = RAIZ, recursos: Path = RECURSOS) -> list[str]:
@@ -61,7 +65,13 @@ def _mover(origem: Path, destino: Path, feitos: list[str], log) -> None:
         return
     if not destino.exists():
         destino.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(origem), str(destino))  # no mesmo disco é só renomear: instantâneo
+        try:
+            # Só renomeia (mesmo disco: instantâneo, mesmo com GBs de modelos). Nunca copia: se algo
+            # estiver em uso, deixa como está e tenta de novo na próxima vez que o programa abrir.
+            origem.rename(destino)
+        except OSError as e:
+            log(f"[organização] {origem} não foi movido agora ({e.strerror}); tento de novo na próxima vez.")
+            return
         feitos.append(str(destino))
         return
     if origem.is_dir() and destino.is_dir():

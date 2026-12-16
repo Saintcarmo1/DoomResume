@@ -83,6 +83,24 @@ def teste_migracao(tmp: Path) -> None:
     escrever(raiz / "prompts" / "__pycache__" / "x.pyc", "pyc")
     inicio.migrar(lambda *_: None, raiz, rec)
     assert (raiz / "prompts" / "meu_estilo.md").exists()
+
+    # arquivo em uso no Windows (rename falha): não copia nem perde nada, só tenta de novo depois
+    escrever(raiz / "modelos" / "em_uso.bin", "grande")
+    rename_original = Path.rename
+
+    def rename_falha(self, alvo):
+        raise PermissionError(13, "Permission denied")
+
+    Path.rename = rename_falha
+    try:
+        avisos.clear()
+        assert inicio.migrar(avisos.append, raiz, rec) == []
+    finally:
+        Path.rename = rename_original
+    assert (raiz / "modelos" / "em_uso.bin").exists() and not (rec / "modelos" / "em_uso.bin").exists()
+    assert any("tento de novo" in a for a in avisos), avisos
+    inicio.migrar(lambda *_: None, raiz, rec)
+    assert (rec / "modelos" / "em_uso.bin").exists() and not (raiz / "modelos").exists()
     print("OK migração das pastas antigas")
 
 
