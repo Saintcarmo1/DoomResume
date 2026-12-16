@@ -18,8 +18,8 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 
-from doomstudy.config import carregar  # noqa: E402
-from doomstudy.pipeline import Pipeline  # noqa: E402
+from doomresume.config import carregar  # noqa: E402
+from doomresume.pipeline import Pipeline  # noqa: E402
 
 TMP = RAIZ / "saida" / "_teste"
 

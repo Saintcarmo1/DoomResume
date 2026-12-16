@@ -1,4 +1,4 @@
-# DoomStudy
+# DoomResume
 
 Transforma um PDF (ou TXT, MD, DOCX) de estudo em vídeos curtos estilo doomscrolling: gameplay vertical no fundo, voz de IA narrando rápido, legendas gigantes palavra por palavra e memes pipocando na tela. Roda **100% local**, sem nenhuma API paga.
 
@@ -73,7 +73,7 @@ Uma apostila de 20 páginas virando 8 vídeos deve levar uns 5 a 10 minutos: a m
 ## Arquitetura (pensando nos personagens)
 
 ```
-doomstudy/
+doomresume/
   leitura.py        extrai texto
   roteirista.py     resumo -> plano da série -> roteiros (prompts em prompts/)
   tts/              motores de voz: kokoro, piper, espeak (teste)

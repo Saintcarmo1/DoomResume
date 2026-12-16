@@ -1,4 +1,4 @@
-# Configuração do DoomStudy. Tudo roda localmente.
+# Configuração do DoomResume. Tudo roda localmente.
 # Pensado para RTX 3060 12 GB + 32 GB RAM. Ajuste à vontade.
 
 saida: saida            # pasta onde os vídeos e arquivos intermediários vão parar

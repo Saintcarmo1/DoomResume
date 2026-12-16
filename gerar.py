@@ -1,4 +1,4 @@
-"""DoomStudy: transforma um PDF de estudo em vídeos curtos estilo doomscrolling.
+"""DoomResume: transforma um PDF de estudo em vídeos curtos estilo doomscrolling.
 
 Exemplos:
   python gerar.py apostila.pdf
@@ -19,8 +19,8 @@ from pathlib import Path
 os.environ.setdefault("HF_HOME", str(Path(__file__).resolve().parent / "modelos" / "huggingface"))
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")  # aviso inofensivo no Windows
 
-from doomstudy.config import carregar  # noqa: E402
-from doomstudy.pipeline import Pipeline  # noqa: E402
+from doomresume.config import carregar  # noqa: E402
+from doomresume.pipeline import Pipeline  # noqa: E402
 
 
 def main() -> int:

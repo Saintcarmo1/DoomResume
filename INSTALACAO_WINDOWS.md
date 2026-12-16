@@ -47,10 +47,12 @@ A voz (Kokoro) já traz a própria cópia do espeak-ng junto com os pacotes do P
    ollama pull qwen3:14b
    ```
 
-## 5. Código do DoomStudy
-1. Baixe o `doomstudy.zip`.
-2. Botão direito > **Extrair tudo...** > no campo de destino coloque **`F:\Programas`** (só isso, o zip já tem a pasta `doomstudy` dentro).
-3. Confira: o arquivo `F:\Programas\doomstudy\gerar.py` tem que existir. Se ficou `F:\Programas\doomstudy\doomstudy\gerar.py`, mova a pasta de dentro para `F:\Programas`.
+## 5. Código do DoomResume
+O código fica no repositório privado do GitHub. Instale o Git (`winget install Git.Git`), feche e abra o PowerShell e rode:
+```
+git clone https://github.com/Saintcarmo1/doomstudy F:\Programas\doomstudy
+```
+(O navegador pede login no GitHub na primeira vez.) Para receber atualizações depois: `cd F:\Programas\doomstudy` e `git pull`.
 
 ## 6. Ambiente do Python
 **Feche e abra o PowerShell de novo** (para ele enxergar o Python e o FFmpeg) e rode, um por vez:
