@@ -30,6 +30,8 @@ O LLM é descarregado da GPU antes da narração, então tudo cabe nos 12 GB da 
 
 ## Instalação no Windows (uma vez só)
 
+Passo a passo detalhado para instalar tudo em `F:\Programas\doomstudy`: veja [INSTALACAO_WINDOWS.md](INSTALACAO_WINDOWS.md). Resumo:
+
 1. **Python 3.12** em [python.org](https://www.python.org/downloads/) (marque "Add to PATH"). O Kokoro ainda não suporta 3.13.
 2. **FFmpeg**: no PowerShell, `winget install Gyan.FFmpeg`. Feche e abra o terminal depois.
 3. **espeak-ng** (o Kokoro usa para pronunciar português): baixe o `.msi` mais recente em [github.com/espeak-ng/espeak-ng/releases](https://github.com/espeak-ng/espeak-ng/releases) e instale.
