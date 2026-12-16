@@ -1062,5 +1062,76 @@ def criar_app() -> FastAPI:
         destino.write_bytes(dados)
         return {"nome": destino.name, "url": f"/api/imagens/arquivo/{destino.name}"}
 
+    # ---- biblioteca de gameplay, músicas e imagens
+    def _tipo(tipo: str) -> str:
+        from .. import biblioteca as B
+        if tipo not in B.TIPOS:
+            raise HTTPException(404)
+        return tipo
+
+    def _arquivo_da_biblioteca(tipo: str, nome: str) -> Path:
+        from .. import biblioteca as B
+        p = B.pasta(carregar(), _tipo(tipo)).resolve()
+        alvo = (p / nome).resolve()
+        if alvo.parent != p or not alvo.is_file():
+            raise HTTPException(404)
+        return alvo
+
+    @app.get("/api/biblioteca/{tipo}")
+    def ver_biblioteca(tipo: str):
+        from .. import biblioteca as B
+        cfg = carregar()
+        return {"pasta": str(B.pasta(cfg, _tipo(tipo))), "itens": B.listar(cfg, tipo)}
+
+    @app.get("/api/biblioteca/{tipo}/arquivo/{nome}")
+    def arquivo_biblioteca(tipo: str, nome: str):
+        return FileResponse(_arquivo_da_biblioteca(tipo, nome))
+
+    @app.get("/api/biblioteca/gameplay/miniatura/{nome}")
+    def miniatura_gameplay(nome: str):
+        from .. import biblioteca as B
+        m = B.miniatura(_arquivo_da_biblioteca("gameplay", nome))
+        if m is None:
+            raise HTTPException(404)
+        return FileResponse(m, headers={"Cache-Control": "no-cache"})
+
+    @app.post("/api/biblioteca/{tipo}/ligar")
+    def ligar_biblioteca(tipo: str, dados: dict):
+        from .. import biblioteca as B
+        nome = _arquivo_da_biblioteca(tipo, str(dados.get("nome", ""))).name
+        B.ligar(tipo, nome, bool(dados.get("ligado")))
+        return {"ok": True}
+
+    @app.delete("/api/biblioteca/{tipo}/{nome}")
+    def apagar_biblioteca(tipo: str, nome: str):
+        from .. import biblioteca as B
+        _arquivo_da_biblioteca(tipo, nome)
+        if trabalho.estado == "rodando" and tipo != "imagens":
+            raise HTTPException(409, "Espere o trabalho atual terminar: ele pode estar usando esse arquivo.")
+        B.apagar(carregar(), tipo, nome)
+        return {"ok": True}
+
+    @app.post("/api/biblioteca/{tipo}")
+    async def enviar_biblioteca(tipo: str, request: Request):
+        """Adiciona um arquivo (vídeos de gameplay podem ter centenas de MB: grava aos pedaços)."""
+        from .. import biblioteca as B
+        nome = Path(unquote(request.headers.get("x-arquivo", ""))).name
+        if Path(nome).suffix.lower() not in B.TIPOS[_tipo(tipo)]:
+            raise HTTPException(400, "Formato não aceito aqui. Use " + ", ".join(sorted(B.TIPOS[tipo])) + ".")
+        p = B.pasta(carregar(), tipo)
+        p.mkdir(parents=True, exist_ok=True)
+        destino = B.nome_livre(p, nome)
+        parcial = destino.with_name(destino.name + ".parcial")
+        try:
+            with open(parcial, "wb") as f:
+                async for pedaco in request.stream():
+                    f.write(pedaco)
+            if parcial.stat().st_size == 0:
+                raise HTTPException(400, "Arquivo vazio.")
+            parcial.rename(destino)
+        finally:
+            parcial.unlink(missing_ok=True)
+        return {"nome": destino.name}
+
     app.mount("/", StaticFiles(directory=WEB), name="web")
     return app

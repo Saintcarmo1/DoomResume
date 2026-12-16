@@ -381,3 +381,27 @@ label.btn.desligado { opacity: .45; pointer-events: none; }
 .verif .corpo strong { display: block; font-size: 13px; }
 .verif .corpo span { font-size: 12px; color: var(--tx2); line-height: 1.45; }
 .verif .btn { flex-shrink: 0; }
+
+/* biblioteca */
+.biblio-topo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.biblio-envio { background: var(--card); border-radius: 12px; padding: 10px 14px; font-size: 12px; }
+.biblio-envio .barra { margin-top: 8px; }
+.biblio-grade { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; align-content: start; padding: 2px; }
+.biblio-grade.lista { grid-template-columns: 1fr; gap: 8px; }
+.biblio-grade.imagens { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+.bib { background: var(--card); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+.bib.desligado { opacity: .55; }
+.bib .thumb { aspect-ratio: 16 / 9; background: #2A293A; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; }
+.biblio-grade.imagens .thumb { aspect-ratio: 1; background: var(--seg); }
+.bib .thumb img, .bib .thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.biblio-grade.imagens .thumb img { object-fit: contain; }
+.bib .thumb .dur { position: absolute; right: 8px; bottom: 8px; font-size: 10px; color: #fff; background: rgba(0, 0, 0, .6); border-radius: 5px; padding: 2px 6px; }
+.bib .info { display: flex; align-items: center; gap: 8px; padding: 10px 12px; }
+.bib .info .nome { flex: 1; min-width: 0; font-weight: 700; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bib .info small { display: block; font-weight: 500; color: var(--tx2); font-size: 11px; }
+.bib .chave { flex-shrink: 0; }
+.bib .apagar { border: 0; background: transparent; color: var(--tx2); width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0; }
+.bib .apagar:hover { background: var(--line); color: var(--erro); }
+.bib.musica { flex-direction: row; align-items: center; }
+.bib.musica .info { flex: 1; }
+.bib .tocar { width: 34px; height: 34px; border-radius: 50%; border: 0; background: #5B3FE0; color: #fff; margin-left: 12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }

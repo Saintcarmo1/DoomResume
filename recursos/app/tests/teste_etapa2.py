@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from urllib.parse import quote
 
 import yaml
 
@@ -24,6 +25,7 @@ os.environ["DOOMRESUME_CONFIG"] = str(TMP / "c.yaml")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
+from doomresume import biblioteca as B  # noqa: E402
 from doomresume import favoritos as F  # noqa: E402
 from doomresume.gui.servidor import criar_app  # noqa: E402
 from doomresume.roteirista import _sistema  # noqa: E402
@@ -31,6 +33,7 @@ from doomresume.roteirista import _sistema  # noqa: E402
 # nada de mexer no recursos/ de verdade
 F.ESTILOS_MEUS = TMP / "estilos"
 F.ARQ_FAVORITOS = TMP / "favoritos.json"
+B.ARQ = TMP / "biblioteca.json"
 
 
 def teste_favoritos(cli: TestClient) -> None:
@@ -112,12 +115,60 @@ def teste_verificacao(cli: TestClient) -> None:
     print("OK verificar o PC")
 
 
+def teste_biblioteca(cli: TestClient) -> None:
+    from doomresume.gui.servidor import carregar
+    # agora com pastas de gameplay e música próprias
+    c = yaml.safe_load((TMP / "c.yaml").read_text(encoding="utf-8"))
+    c["fundo"] = {"pasta": str(TMP / "gameplay")}
+    c["musica"] = {"pasta": str(TMP / "musica")}
+    (TMP / "c.yaml").write_text(yaml.safe_dump(c), encoding="utf-8")
+    assert cli.get("/api/biblioteca/gameplay").json()["itens"] == []
+    assert cli.get("/api/biblioteca/nada").status_code == 404
+
+    video = TMP / "v.mp4"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x568:d=2",
+                    "-pix_fmt", "yuv420p", str(video)], check=True)
+    for nome in ("parkour.mp4", "metrô legal.mp4"):
+        r = cli.post("/api/biblioteca/gameplay", content=video.read_bytes(), headers={"X-Arquivo": quote(nome)})
+        assert r.status_code == 200 and r.json()["nome"] == nome, r.text
+    # mesmo nome de novo: não sobrescreve
+    r = cli.post("/api/biblioteca/gameplay", content=video.read_bytes(), headers={"X-Arquivo": "parkour.mp4"})
+    assert r.json()["nome"] == "parkour (2).mp4", r.text
+    assert cli.post("/api/biblioteca/gameplay", content=b"x", headers={"X-Arquivo": "virus.exe"}).status_code == 400
+    assert cli.post("/api/biblioteca/musica", content=b"", headers={"X-Arquivo": "vazia.mp3"}).status_code == 400
+    assert not list((TMP / "musica").glob("*")), "envio vazio deixou arquivo para trás"
+
+    itens = cli.get("/api/biblioteca/gameplay").json()["itens"]
+    assert [i["nome"] for i in itens] == ["metrô legal.mp4", "parkour (2).mp4", "parkour.mp4"], itens
+    assert all(i["ligado"] and abs(i["duracao"] - 2) < 0.2 for i in itens), itens
+    r = cli.get("/api/biblioteca/gameplay/miniatura/" + quote("metrô legal.mp4"))
+    assert r.status_code == 200 and r.content[:2] == b"\xff\xd8", "miniatura não é JPEG"
+    assert cli.get("/api/biblioteca/gameplay/arquivo/..%2Fc.yaml").status_code == 404
+
+    # desligar tira do sorteio; tudo desligado volta a usar todos
+    assert cli.post("/api/biblioteca/gameplay/ligar", json={"nome": "parkour.mp4", "ligado": False}).status_code == 200
+    assert cli.post("/api/biblioteca/gameplay/ligar", json={"nome": "parkour (2).mp4", "ligado": False}).status_code == 200
+    cfg = carregar()
+    assert [a.name for a in B.arquivos(cfg, "gameplay", so_ligados=True)] == ["metrô legal.mp4"], (B.arquivos(cfg, "gameplay", so_ligados=True), B.desligados("gameplay"), B.ARQ)
+    cli.post("/api/biblioteca/gameplay/ligar", json={"nome": "metrô legal.mp4", "ligado": False})
+    assert len(B.arquivos(cfg, "gameplay", so_ligados=True)) == 3
+
+    # apagar leva junto a miniatura e o "desligado"
+    assert cli.delete("/api/biblioteca/gameplay/" + quote("metrô legal.mp4")).status_code == 200
+    assert not (TMP / "gameplay" / "metrô legal.mp4").exists()
+    assert not list((TMP / "gameplay" / ".miniaturas").glob("metr*"))
+    assert "metrô legal.mp4" not in B.desligados("gameplay")
+    assert cli.delete("/api/biblioteca/gameplay/nada.mp4").status_code == 404
+    print("OK biblioteca")
+
+
 def main() -> None:
     try:
         cli = TestClient(criar_app())
         teste_favoritos(cli)
         teste_imagens(cli)
         teste_verificacao(cli)
+        teste_biblioteca(cli)
     finally:
         shutil.rmtree(TMP, ignore_errors=True)
 

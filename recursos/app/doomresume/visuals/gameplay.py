@@ -24,7 +24,8 @@ class Gameplay(ProvedorFundo):
         self.cfg = cfg
         self.pasta = caminho(cfg.fundo.pasta)
         self.rng = random.Random(semente)
-        self.videos = sorted(p for p in self.pasta.glob("*") if p.suffix.lower() in EXTENSOES)
+        from ..biblioteca import arquivos
+        self.videos = arquivos(cfg, "gameplay", so_ligados=True)  # os desligados na Biblioteca não entram
         if not self.videos:
             raise FileNotFoundError(f"Nenhum vídeo de gameplay em {self.pasta}. "
                                     "Coloque pelo menos um .mp4 lá (Minecraft parkour, Subway Surfers...).")

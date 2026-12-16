@@ -27,6 +27,7 @@ personalidades/*
 # Seus estilos de roteiro e favoritos (tela Novo)
 /estilos/*
 favoritos.json
+biblioteca.json
 
 # Suas configurações, preferências e registro da interface
 interface.json

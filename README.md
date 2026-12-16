@@ -53,12 +53,13 @@ O passo a passo completo, com os comandos, está em **[recursos/docs/INSTALACAO_
 
 1. **Abra o `DoomResume.exe`.** Dica: clique nele com o botão direito e escolha **Enviar para > Área de trabalho** para criar um atalho.
 2. **Prepare as vozes** na página **Vozes**. Isso é feito uma vez só, em três passos com botão: instalar o motor de vozes, baixar os modelos (uns 9 GB) e criar as 22 vozes do catálogo. Ouça as vozes e escolha a sua.
-3. **Coloque gameplay** em `recursos\gameplay\`: um ou mais vídeos de 5 a 30 minutos, de qualquer jogo. Vídeo horizontal também serve, porque o programa corta o meio. Músicas em `recursos\musica\` e memes em `recursos\imagens\` são opcionais.
-4. Em **Novo material**, arraste o PDF, escolha as opções (ou um favorito) e clique em **Escrever roteiros**.
-5. Em **Roteiros**, revise o texto e as imagens e clique em **Gerar vídeos**.
-6. Assista em **Vídeos**. Os arquivos ficam em `saida\<nome do material>\videos\`.
+3. **Coloque gameplay** na página **Biblioteca** (botão **+ Adicionar** ou arrastando para a janela): um ou mais vídeos de 5 a 30 minutos, de qualquer jogo. Vídeo horizontal também serve, porque o programa corta o meio. Músicas e memes são opcionais e entram pelas abas da mesma página.
+4. Clique em **Verificar o PC**, no pé da barra lateral, e resolva o que estiver em vermelho. Ele abre sozinho na primeira vez e sempre que falta algo.
+5. Em **Novo material**, arraste o PDF, escolha um favorito (ou abra **Opções avançadas**) e clique em **Escrever e revisar roteiros**.
+6. Em **Roteiros**, revise o texto e as imagens e clique em **Gerar vídeos**.
+7. Assista em **Vídeos**. Os arquivos ficam em `saida\<nome do material>\videos\`.
 
-Para gerar sem revisar, use **Gerar tudo direto** na tela Novo material.
+Para gerar sem revisar, use **⚡ Gerar rápido** na tela Novo material.
 
 > Uma apostila de uns 35 mil caracteres leva cerca de 10 minutos para virar roteiro com o Qwen3 14B. A narração e a montagem levam segundos por vídeo.
 
@@ -66,14 +67,15 @@ Para gerar sem revisar, use **Gerar tudo direto** na tela Novo material.
 
 | Tela | Para que serve |
 |---|---|
-| **Novo material** | Arrastar o material e escolher o modelo de IA, o formato (série ou vídeo único), a quantidade de vídeos, a voz, a personalidade, a velocidade da fala, o gameplay e a música. Também tem instruções livres para o roteiro e os **Favoritos**. |
+| **Novo material** | Arrastar o material, escolher um dos **Favoritos** e gerar. Em **Opções avançadas** (fechadas por padrão, com um resumo do que está valendo) ficam o modelo de IA, o formato (série ou vídeo único), a quantidade de vídeos, a voz, a personalidade, a velocidade da fala, o gameplay, a música e as instruções livres para o roteiro. |
 | **Roteiros** | Aba **Texto**: editar as falas, mudar a ordem (arrastando ou com Alt + setas) e ouvir uma fala. Aba **Imagens**: escolher a imagem de cada fala, com miniatura, aviso de imagem faltando, sugestões e envio na hora. Tudo é salvo sozinho, e só o que mudou é narrado de novo. |
 | **Gerando** | Etapas, tempo e registro ao vivo, com botão de parar. |
 | **Vídeos** | Assistir no formato de celular, trocar o gameplay ou a voz de uma parte só e abrir a pasta. |
 | **Personalidades** | Perfis prontos (tsundere, vovô rabugento...) e os seus, montados com traços, emoção, intensidade, ritmo, gírias, humor e bordão. A personalidade muda o jeito de escrever e de falar, nunca o conteúdo. |
 | **Vozes** | Preparar o motor de vozes, ouvir o banco de vozes, criar uma voz pela descrição ou clonar de uma gravação de 10 a 30 s (só de quem autorizou). |
+| **Biblioteca** | Abas **Gameplay** (miniatura, prévia ao passar o mouse, duração), **Músicas** (ouvir) e **Imagens**. Adicione arquivos pelo botão ou arrastando para a janela, apague, ou desligue a chavinha para um gameplay ou música sair do sorteio sem apagar. |
 
-No pé da barra lateral ficam a **Pasta de saída**, a luz do Ollama e a versão, com **Procurar atualizações**.
+No pé da barra lateral ficam o **Verificar o PC** (Ollama, modelo, placa de vídeo, FFmpeg, vozes, gameplay, música e imagens, cada um com o botão que resolve), a **Pasta de saída**, a luz do Ollama e a versão, com **Procurar atualizações**.
 
 ## Favoritos e estilos de roteiro
 
@@ -102,7 +104,7 @@ doomstudy\
     └── app\             o código do programa
 ```
 
-O que é seu (vídeos, vozes, gameplay, modelos, estilos, favoritos e `config.yaml`) fica fora do git. As atualizações nunca apagam isso nem baixam de novo.
+O que é seu (vídeos, vozes, gameplay, modelos, estilos, favoritos, `biblioteca.json` e `config.yaml`) fica fora do git. As atualizações nunca apagam isso nem baixam de novo.
 
 ## Configurações
 
@@ -189,6 +191,7 @@ recursos\app\
 │   ├── leitura.py         extrai o texto
 │   ├── roteirista.py      resumo → plano da série → roteiros
 │   ├── favoritos.py       estilos de roteiro e os 3 favoritos
+│   ├── biblioteca.py      gameplay, músicas e imagens: ligados/desligados, miniaturas, duração
 │   ├── personalidades.py  traços, emoções e perfis do narrador
 │   ├── vozes.py           banco de vozes
 │   ├── tts\               motores de voz: qwen, kokoro, piper, espeak (teste)
@@ -215,7 +218,7 @@ python recursos\app\tests\teste_vozes_perfis.py    # banco de vozes e personalid
 python recursos\app\tests\teste_instalacao.py      # instalador do motor de vozes
 python recursos\app\tests\teste_organizacao.py     # pastas, config e atualização
 python recursos\app\tests\teste_revisao.py         # correções da revisão 0.3.1
-python recursos\app\tests\teste_etapa2.py          # favoritos, estilos e abas de Roteiros
+python recursos\app\tests\teste_etapa2.py          # favoritos, abas de Roteiros, Verificar o PC e Biblioteca
 ```
 
 ### Publicar uma versão
