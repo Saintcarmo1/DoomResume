@@ -30,6 +30,7 @@ narracao:
   qwen_modelo: Qwen/Qwen3-TTS-12Hz-1.7B-Base        # 0.6B-Base é mais leve e rápido
   qwen_design: Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign # usado só para criar vozes novas
   qwen_temperatura: 0.8  # menor = mais estável, maior = mais expressivo
+  voz_reserva: pm_alex   # voz do Kokoro usada se o Qwen3-TTS ou a voz ainda não estiverem prontos
   emocao: ""             # como a voz deve soar, ex. "grumpy, muttering" (o perfil preenche sozinho)
   piper_modelo: modelos/piper/pt_BR-faber-medium.onnx
 
