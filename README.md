@@ -1,0 +1,230 @@
+<p align="center">
+  <img src="recursos/app/lancador/icone.png" width="96" alt="">
+</p>
+
+<h1 align="center">DoomResume</h1>
+
+<p align="center">
+  Transforma material de estudo em vídeos curtos no estilo doomscrolling.<br>
+  <b>Versão 0.4.0</b> · 100% local · Windows + placa NVIDIA
+</p>
+
+---
+
+Você entrega um PDF (ou DOCX, TXT, MD) e o DoomResume devolve uma **série de vídeos verticais de ~1 minuto** que, juntos, cobrem o assunto inteiro: gameplay no fundo, uma voz de IA narrando rápido, legendas gigantes palavra por palavra e memes pipocando na tela. Também dá para pedir um vídeo único mais longo.
+
+Tudo roda no seu PC: nenhuma API paga, nenhum arquivo sai da máquina.
+
+## Sumário
+
+- [Requisitos](#requisitos)
+- [Instalação](#instalação)
+- [Primeiro uso](#primeiro-uso)
+- [As telas](#as-telas)
+- [Favoritos e estilos de roteiro](#favoritos-e-estilos-de-roteiro)
+- [A pasta do programa](#a-pasta-do-programa)
+- [Configurações](#configurações)
+- [Atualizações](#atualizações)
+- [Problemas comuns](#problemas-comuns)
+- [Linha de comando](#linha-de-comando)
+- [Para quem mexe no código](#para-quem-mexe-no-código)
+
+## Requisitos
+
+| | Recomendado | PC onde foi testado |
+|---|---|---|
+| Sistema | Windows 10 ou 11 | Windows |
+| Placa de vídeo | NVIDIA com 12 GB | RTX 3060 12 GB |
+| Memória | 32 GB | 32 GB DDR4, Ryzen 5 5500 |
+| Espaço livre | uns 25 GB (modelos de IA) | NVMe externo |
+| Programas | Python 3.12, FFmpeg, Ollama e Git | |
+
+## Instalação
+
+O passo a passo completo, com os comandos, está em **[recursos/docs/INSTALACAO_WINDOWS.md](recursos/docs/INSTALACAO_WINDOWS.md)**. Em resumo:
+
+1. Instale o **Python 3.12**, o **FFmpeg** (`winget install Gyan.FFmpeg`), o **Git** e o **Ollama**.
+2. Baixe o modelo que escreve os roteiros: `ollama pull qwen3:14b`.
+3. Baixe o DoomResume: `git clone https://github.com/Saintcarmo1/doomstudy F:\Programas\doomstudy`.
+4. Instale as bibliotecas do Python (o guia mostra os comandos com o torch para a placa de vídeo).
+5. Dê dois cliques no **`DoomResume.exe`**.
+
+## Primeiro uso
+
+1. **Abra o `DoomResume.exe`.** Dica: clique nele com o botão direito e escolha **Enviar para > Área de trabalho** para criar um atalho.
+2. **Prepare as vozes** na página **Vozes**. Isso é feito uma vez só, em três passos com botão: instalar o motor de vozes, baixar os modelos (uns 9 GB) e criar as 22 vozes do catálogo. Ouça as vozes e escolha a sua.
+3. **Coloque gameplay** em `recursos\gameplay\`: um ou mais vídeos de 5 a 30 minutos, de qualquer jogo. Vídeo horizontal também serve, porque o programa corta o meio. Músicas em `recursos\musica\` e memes em `recursos\imagens\` são opcionais.
+4. Em **Novo material**, arraste o PDF, escolha as opções (ou um favorito) e clique em **Escrever roteiros**.
+5. Em **Roteiros**, revise o texto e as imagens e clique em **Gerar vídeos**.
+6. Assista em **Vídeos**. Os arquivos ficam em `saida\<nome do material>\videos\`.
+
+Para gerar sem revisar, use **Gerar tudo direto** na tela Novo material.
+
+> Uma apostila de uns 35 mil caracteres leva cerca de 10 minutos para virar roteiro com o Qwen3 14B. A narração e a montagem levam segundos por vídeo.
+
+## As telas
+
+| Tela | Para que serve |
+|---|---|
+| **Novo material** | Arrastar o material e escolher o modelo de IA, o formato (série ou vídeo único), a quantidade de vídeos, a voz, a personalidade, a velocidade da fala, o gameplay e a música. Também tem instruções livres para o roteiro e os **Favoritos**. |
+| **Roteiros** | Aba **Texto**: editar as falas, mudar a ordem (arrastando ou com Alt + setas) e ouvir uma fala. Aba **Imagens**: escolher a imagem de cada fala, com miniatura, aviso de imagem faltando, sugestões e envio na hora. Tudo é salvo sozinho, e só o que mudou é narrado de novo. |
+| **Gerando** | Etapas, tempo e registro ao vivo, com botão de parar. |
+| **Vídeos** | Assistir no formato de celular, trocar o gameplay ou a voz de uma parte só e abrir a pasta. |
+| **Personalidades** | Perfis prontos (tsundere, vovô rabugento...) e os seus, montados com traços, emoção, intensidade, ritmo, gírias, humor e bordão. A personalidade muda o jeito de escrever e de falar, nunca o conteúdo. |
+| **Vozes** | Preparar o motor de vozes, ouvir o banco de vozes, criar uma voz pela descrição ou clonar de uma gravação de 10 a 30 s (só de quem autorizou). |
+
+No pé da barra lateral ficam a **Pasta de saída**, a luz do Ollama e a versão, com **Procurar atualizações**.
+
+## Favoritos e estilos de roteiro
+
+- **Estilo do roteiro** é o jeito de contar. Vêm três prontos: 🧠 Brainrot, 💅 Fofoca e 🧪 Professor maluco. Você pode editar os de fábrica (e voltar ao original) ou criar os seus.
+- **Favorito** é uma combinação pronta de estilo, personalidade, voz e velocidade, com nome e emoji. São 3 espaços no fim da tela Novo material, e um clique aplica tudo.
+
+Seus estilos ficam em `recursos\estilos\` e os favoritos em `recursos\favoritos.json`.
+
+## A pasta do programa
+
+```
+doomstudy\
+├── DoomResume.exe       abre o programa
+├── README.md            este arquivo
+├── saida\               os vídeos prontos (uma pasta por material)
+└── recursos\
+    ├── gameplay\        seus vídeos de fundo
+    ├── musica\          músicas de fundo
+    ├── imagens\         memes; o nome do arquivo é a palavra-chave (chocado.png, chocado_2.png...)
+    ├── vozes\           banco de vozes (cada voz é uma pasta com referencia.wav)
+    ├── personalidades\  personalidades que você criou
+    ├── estilos\         estilos de roteiro que você criou ou editou
+    ├── modelos\         as IAs baixadas (vários GB, baixam uma vez só)
+    ├── config.yaml      as suas configurações
+    ├── docs\            guia de instalação
+    └── app\             o código do programa
+```
+
+O que é seu (vídeos, vozes, gameplay, modelos, estilos, favoritos e `config.yaml`) fica fora do git. As atualizações nunca apagam isso nem baixam de novo.
+
+## Configurações
+
+A maior parte se ajusta pelas telas. O resto (tamanho e cor da legenda, volume da música, duração dos vídeos, modelo do Whisper...) está explicado em `recursos\app\config_padrao.yaml`.
+
+Não edite esse arquivo, porque ele é substituído nas atualizações. Para mudar algo, copie a linha, com o nome da seção, para `recursos\config.yaml` e troque o valor lá:
+
+```yaml
+roteiro:
+  modelo: qwen3:8b        # mais rápido, um pouco pior
+legendas:
+  cor_destaque: "#00FF88"
+```
+
+As últimas escolhas feitas nas telas ficam em `recursos\interface.json`.
+
+## Atualizações
+
+O DoomResume procura versão nova ao abrir e a cada 30 minutos. Para procurar na hora, clique em **Procurar atualizações** no pé da barra lateral. Quando houver versão nova, aparece o botão **Atualizar** com as novidades.
+
+- Ele baixa só os arquivos de código que mudaram.
+- Se a versão nova trouxer bibliotecas novas, o programa fecha, instala numa janela própria (sem trocar o torch da placa de vídeo) e abre de novo.
+- Só chegam por aí as **versões publicadas** nas [releases](https://github.com/Saintcarmo1/doomstudy/releases). O que ainda está em desenvolvimento não aparece.
+
+## Problemas comuns
+
+| Sintoma | O que fazer |
+|---|---|
+| Luz do Ollama vermelha ou "Ollama não respondeu" | Abra o app do Ollama (ou rode `ollama serve`). |
+| O `DoomResume.exe` avisa que fechou com erro | O motivo está no fim de `recursos\interface.log`. Para ver ao vivo, rode `python recursos\app\interface.py`. |
+| O `.exe` não acha o Python | Escreva o caminho do `pythonw.exe` na primeira linha de `recursos\python.txt` (veja com `where pythonw`). |
+| A voz saiu robótica | O motor de vozes ainda não está pronto e ele usou a voz reserva (Kokoro). Termine os passos da página Vozes. |
+| A instalação do motor de vozes falhou | O motivo está em `recursos\instalacao.log`. |
+| Legendas sem a fonte Anton | O FFmpeg precisa ter libass. A versão do `winget install Gyan.FFmpeg` tem. |
+| PDF escaneado (só imagem) | Passe ele por um OCR antes, por exemplo o `ocrmypdf`. |
+
+## Linha de comando
+
+Tudo o que as telas fazem também roda pelo terminal, na pasta do programa:
+
+```
+python recursos\app\gerar.py apostila.pdf                          # série cobrindo tudo
+python recursos\app\gerar.py apostila.pdf --modo unico             # um vídeo de ~2,5 min
+python recursos\app\gerar.py apostila.pdf --episodios 5 --estilo fofoca --voz vovo
+python recursos\app\gerar.py apostila.pdf --perfil tsundere --instrucoes "termine chamando para a parte 2"
+python recursos\app\gerar.py apostila.pdf --so-roteiro             # para depois dos roteiros
+python recursos\app\gerar.py apostila.pdf --so 2,3 --refazer video # remonta só os vídeos 2 e 3
+
+python recursos\app\criar_vozes.py --listar
+python recursos\app\criar_vozes.py --nova pirata "Old Brazilian pirate captain, raspy and loud"
+python recursos\app\criar_vozes.py --clonar minha_voz gravacao.m4a
+
+python recursos\app\perfis.py                    # lista as personalidades
+python recursos\app\perfis.py --ver tsundere
+```
+
+## Para quem mexe no código
+
+### Como um vídeo é feito
+
+| Etapa | Ferramenta local | Fica salvo em `saida\<material>\` |
+|---|---|---|
+| 1. Ler o material | PyMuPDF | `texto.txt` |
+| 2. Resumir em tópicos | Ollama + Qwen3 14B | `topicos.json` |
+| 3. Planejar a série cobrindo tudo | Ollama + Qwen3 14B | `plano.json` |
+| 4. Escrever os roteiros | Ollama + Qwen3 14B | `roteiros\ep01.json`... |
+| 5. Narrar | Qwen3-TTS 1.7B (Kokoro de reserva) | `ep01\narracao.wav` |
+| 6. Sincronizar as legendas | faster-whisper | `ep01\palavras.json`, `legendas.ass` |
+| 7. Montar em 1080x1920 | FFmpeg (NVENC) | `videos\01 - Titulo.mp4` |
+
+Cada etapa é pulada se o resultado já existir, então editar um roteiro refaz só a narração e a montagem dele. O modelo de texto sai da placa de vídeo antes da narração, e assim tudo cabe em 12 GB.
+
+### Código
+
+```
+recursos\app\
+├── interface.py · gerar.py · criar_vozes.py · perfis.py   pontos de entrada
+├── config_padrao.yaml
+├── doomresume\
+│   ├── config.py          caminhos (APP, RECURSOS, RAIZ) e leitura do config
+│   ├── inicio.py          prepara o ambiente e move pastas do formato antigo
+│   ├── atualizacao.py     procura e instala versões publicadas (tags vX.Y.Z)
+│   ├── instalacao.py      instala o motor de vozes e bibliotecas sem trocar o torch com CUDA
+│   ├── leitura.py         extrai o texto
+│   ├── roteirista.py      resumo → plano da série → roteiros
+│   ├── favoritos.py       estilos de roteiro e os 3 favoritos
+│   ├── personalidades.py  traços, emoções e perfis do narrador
+│   ├── vozes.py           banco de vozes
+│   ├── tts\               motores de voz: qwen, kokoro, piper, espeak (teste)
+│   ├── alinhamento.py     tempo de cada palavra
+│   ├── legendas.py        legendas .ass animadas
+│   ├── visuals\           fundo: gameplay (pronto), personagens (fase 2)
+│   ├── montagem.py        FFmpeg
+│   ├── pipeline.py        junta tudo, com cache por etapa
+│   └── gui\               servidor local (FastAPI) + telas (HTML/CSS/JS) na janela pywebview
+├── prompts\               prompts do roteiro, estilos de fábrica e catálogo de personalidades
+├── fontes\                fonte Anton das legendas
+├── lancador\              código do DoomResume.exe (C), ícone e scripts para compilar
+└── tests\
+```
+
+### Testes
+
+Os testes não precisam de placa de vídeo, mas precisam do FFmpeg e do espeak-ng instalados:
+
+```
+python recursos\app\tests\teste_ponta_a_ponta.py   # pipeline inteiro com um Ollama falso
+python recursos\app\tests\teste_interface.py       # servidor e telas
+python recursos\app\tests\teste_vozes_perfis.py    # banco de vozes e personalidades
+python recursos\app\tests\teste_instalacao.py      # instalador do motor de vozes
+python recursos\app\tests\teste_organizacao.py     # pastas, config e atualização
+python recursos\app\tests\teste_revisao.py         # correções da revisão 0.3.1
+python recursos\app\tests\teste_etapa2.py          # favoritos, estilos e abas de Roteiros
+```
+
+### Publicar uma versão
+
+É a release publicada que faz o botão Atualizar aparecer nos PCs.
+
+1. Troque `__version__` em `recursos\app\doomresume\__init__.py` e junte no main.
+2. No GitHub, crie a release com a tag `vX.Y.Z` apontando para esse commit, com as novidades nas notas.
+
+---
+
+A fonte Anton é distribuída sob a SIL Open Font License (`recursos\app\fontes\OFL-Anton.txt`) e a Manrope também (`recursos\app\doomresume\gui\web\fontes\OFL-Manrope.txt`).
