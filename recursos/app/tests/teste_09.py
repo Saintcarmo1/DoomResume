@@ -104,7 +104,7 @@ def teste_roteiro_no_idioma() -> None:
 
 
 def teste_erros() -> None:
-    e = PermissionError(errno.EACCES, "Permission denied", r"F:\Programas\doomstudy\recursos\vozes\x")
+    e = PermissionError(errno.EACCES, "Permission denied", r"F:\Programas\DoomResume\recursos\vozes\x")
     assert "Consertar permissões" in erros.explicar(e)
     assert "sem memória" in erros.explicar(RuntimeError("CUDA out of memory. Tried to allocate"))
     assert "Ollama" in erros.explicar(ConnectionError("HTTPConnectionPool(host='localhost', port=11434)"))

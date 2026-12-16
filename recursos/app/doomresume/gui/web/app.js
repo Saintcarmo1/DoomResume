@@ -1435,7 +1435,7 @@ function ligar() {
     } catch (e) { aviso(e.message, true); }
     b.disabled = false;
   };
-  $("#relatar-github").onclick = () => enviarJSON("/api/abrir-link", "POST", { url: "https://github.com/Saintcarmo1/doomstudy/issues/new" }).catch(() => {});
+  $("#relatar-github").onclick = () => enviarJSON("/api/abrir-link", "POST", { url: "https://github.com/Saintcarmo1/doomresume/issues/new" }).catch(() => {});
   $("#credito").onclick = () => enviarJSON("/api/abrir-link", "POST", { url: "https://github.com/Saintcarmo1" }).catch(() => {});
 
   const zona = $("#soltar");
@@ -1978,6 +1978,7 @@ function ligarVozes() {
     const arq = e.target.files[0];
     if (!arq) return;
     if (!$("#clone-nome").value.trim()) { e.target.value = ""; return aviso("Dê um nome para a voz antes de escolher o áudio.", true); }
+    if (!$("#clone-permissao").checked) { e.target.value = ""; return aviso("Marque que a voz é sua ou que você tem autorização da pessoa para clonar.", true); }
     acaoVoz($("#clone-arquivo").parentElement, "/api/vozes/clonar", null, {
       method: "POST", body: arq,
       headers: { "X-Nome": encodeURIComponent($("#clone-nome").value), "X-Arquivo": encodeURIComponent(arq.name) },

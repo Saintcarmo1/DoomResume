@@ -6,7 +6,7 @@ Rode na pasta do DoomResume.exe:
   python recursos\\app\\criar_vozes.py --so narrador_animado,gamer
   python recursos\\app\\criar_vozes.py --refazer gamer         recria (sai um timbre diferente; bom se não gostou)
   python recursos\\app\\criar_vozes.py --nova pirata "Old Brazilian pirate captain, raspy and loud, laughing"
-  python recursos\\app\\criar_vozes.py --clonar minha_voz gravacao.m4a      (8 a 20 s de fala limpa; só vozes autorizadas)
+  python recursos\\app\\criar_vozes.py --clonar minha_voz gravacao.m4a      (8 a 20 s de fala limpa; só a sua voz ou com permissão da pessoa)
   python recursos\\app\\criar_vozes.py --amostra gamer [--texto "..."] [--emocao "angry"]
 
 As referências ficam em recursos/vozes/<nome>/referencia.wav: dá pra ouvir direto no Explorador.
