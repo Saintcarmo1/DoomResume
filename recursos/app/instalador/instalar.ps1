@@ -161,7 +161,7 @@ if ($Bundle -and (Test-Path $Bundle) -and (Tem "git")) {
     Push-Location $Raiz
     if (-not (Test-Path (Join-Path $Raiz ".git"))) {
         git init -q -b main 2>&1 | Out-Null
-        git remote add origin "https://github.com/Saintcarmo1/doomstudy.git" 2>&1 | Out-Null
+        git remote add origin "https://github.com/Saintcarmo1/doomresume.git" 2>&1 | Out-Null
     }
     git fetch -q $Bundle "+HEAD:refs/remotes/origin/main" "+refs/tags/*:refs/tags/*" 2>&1 |
         ForEach-Object { Add-Content -Path $Registro -Value $_ -Encoding UTF8 }

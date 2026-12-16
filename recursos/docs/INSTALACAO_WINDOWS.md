@@ -1,4 +1,4 @@
-# Instalação no Windows em F:\Programas\doomstudy
+# Instalação no Windows em F:\Programas\DoomResume
 
 Tudo fica no NVMe externo (F:). A instalação (passos 1 a 7) é feita uma vez só.
 
@@ -50,14 +50,14 @@ A voz reserva (Kokoro) já traz a própria cópia do espeak-ng junto com os paco
 ## 5. Código do DoomResume
 O código fica no repositório privado do GitHub. Instale o Git (`winget install Git.Git`), feche e abra o PowerShell e rode:
 ```
-git clone https://github.com/Saintcarmo1/doomstudy F:\Programas\doomstudy
+git clone https://github.com/Saintcarmo1/doomresume F:\Programas\DoomResume
 ```
 (O navegador pede login no GitHub na primeira vez.) Depois disso, as versões novas chegam pelo botão **Atualizar** dentro do programa. (Um `git pull` na pasta também funciona, mas traz junto o que ainda está em desenvolvimento.)
 
 ## 6. Bibliotecas do Python
 **Feche e abra o PowerShell de novo** (para ele enxergar o Python e o FFmpeg) e rode, um por vez:
 ```
-cd F:\Programas\doomstudy
+cd F:\Programas\DoomResume
 python -m pip install --no-cache-dir torch torchaudio --index-url https://download.pytorch.org/whl/cu126
 python -m pip install --no-cache-dir -r recursos\app\requirements.txt
 ```
@@ -72,21 +72,21 @@ ollama list
 Deve aparecer Python 3.12, a versão do FFmpeg e o `gemma4:12b` na lista.
 
 ## 8. Coloque o gameplay
-Copie os vídeos `.mp4` de gameplay para `F:\Programas\doomstudy\recursos\gameplay\`.
+Copie os vídeos `.mp4` de gameplay para `F:\Programas\DoomResume\recursos\gameplay\`.
 Horizontal funciona (o programa corta o meio). O ideal é 5 a 30 minutos por vídeo. Se tiver vários, ele sorteia.
 
 Opcional: músicas em `recursos\musica\` e memes em `recursos\imagens\` (o nome do arquivo é a palavra-chave, ex. `chocado.png`).
 
 ## 9. Abra o DoomResume
-Dê dois cliques em `F:\Programas\doomstudy\DoomResume.exe` (dica: botão direito > **Enviar para > Área de trabalho** cria um atalho).
+Dê dois cliques em `F:\Programas\DoomResume\DoomResume.exe` (dica: botão direito > **Enviar para > Área de trabalho** cria um atalho).
 
 1. Na página **Vozes**, siga o quadro **Prepare as vozes naturais**: se pedir, clique em **Instalar** (o DoomResume fecha, instala o motor de vozes numa janela preta e abre de novo sozinho) e depois em **Baixar e criar as vozes** (na primeira vez baixa uns 9 GB de modelos para `recursos\modelos\`). Ouça e clique em **Usar** na sua preferida.
 2. Em **Novo material**, arraste o PDF, escolha as opções e gere.
 
-Os vídeos ficam em `F:\Programas\doomstudy\saida\<nome do material>\videos\`.
+Os vídeos ficam em `F:\Programas\DoomResume\saida\<nome do material>\videos\`.
 A primeira geração demora mais porque baixa a voz e o Whisper (para `recursos\modelos\`).
 
 ## Se algo der errado
 - O `DoomResume.exe` avisa quando a interface fecha com erro; o motivo fica no fim de `recursos\interface.log`.
-- Para ver tudo ao vivo, abra pelo terminal: `cd F:\Programas\doomstudy` e `python recursos\app\interface.py`.
+- Para ver tudo ao vivo, abra pelo terminal: `cd F:\Programas\DoomResume` e `python recursos\app\interface.py`.
 - Se o `.exe` não achar o Python, crie `recursos\python.txt` com o caminho do `pythonw.exe` na primeira linha (veja o caminho com `py list` ou `where pythonw`).
