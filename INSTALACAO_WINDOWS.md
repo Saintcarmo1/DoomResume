@@ -6,6 +6,8 @@ Tudo fica no NVMe externo (F:). A instalação (passos 1 a 7) é feita uma vez s
 Botão direito no menu Iniciar > **Gerenciamento de Disco** > botão direito no NVMe externo > **Alterar letra da unidade e caminho** > deixe como **F:**. Se a letra mudar um dia, o Python e o Ollama deixam de ser encontrados.
 
 ## 1. Python 3.12 (pelo "Python install manager")
+**Já tem um Python 3.10, 3.11 ou 3.12?** (confira com `python --version`) Então pule este passo e, no passo 6, crie o ambiente com `python -m venv .venv` em vez de `py -V:3.12 -m venv .venv`. O Python base pode ficar no C: (é pequeno); tudo o que pesa vai para o `.venv` no F:.
+
 O python.org agora distribui o **Python install manager** (`python-manager-xx.msix`). Ele mesmo fica no C: (é pequeno e não dá para mudar), mas as versões do Python que ele instala vão para a pasta que você escolher.
 1. Dê dois cliques no `python-manager-xx.msix` e clique em **Instalar**.
 2. Abra um PowerShell novo e diga para ele instalar os Pythons em `F:\Programas\Python`:
