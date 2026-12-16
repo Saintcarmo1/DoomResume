@@ -157,9 +157,37 @@ def preparar_gravacao(arquivo: Path, max_segundos: float = 20.0) -> tuple[np.nda
 # Criação de vozes (usado pelo criar_vozes.py e pela interface; tudo bloqueia, rode em thread)
 # ---------------------------------------------------------------------------
 
-def _projetista(cfg):
+class MotorNaoInstalado(RuntimeError):
+    pass
+
+
+def exigir_motor() -> None:
+    from . import instalacao
+    if not instalacao.motor_instalado():
+        raise MotorNaoInstalado("O motor de vozes (Qwen3-TTS) ainda não está instalado. Na página Vozes, "
+                                "clique em \"Instalar motor de vozes\" (ou rode: python -m doomresume.instalacao).")
+
+
+def liberar_llm(cfg) -> None:
+    """Tira o modelo de texto do Ollama da placa de vídeo (ele fica uns minutos carregado depois
+    dos roteiros e não sobraria memória para o modelo de voz)."""
+    try:
+        from .llm import Ollama
+        r = cfg["roteiro"]
+        Ollama(r["url"], r["modelo"]).liberar_vram()
+    except Exception:  # noqa: BLE001 - Ollama fechado: já está livre
+        pass
+
+
+def _projetista(cfg, log=print):
+    from . import instalacao
     from .tts.qwen_tts import ProjetistaQwen
-    return ProjetistaQwen(cfg["narracao"]["qwen_design"], cfg["narracao"]["dispositivo"])
+    exigir_motor()
+    repo = cfg["narracao"]["qwen_design"]
+    liberar_llm(cfg)
+    instalacao.baixar_modelo(repo, "o modelo que cria as vozes", log=log)
+    log("Carregando o modelo que cria as vozes...")
+    return ProjetistaQwen(repo, cfg["narracao"]["dispositivo"])
 
 
 def _cfg(cfg=None):
@@ -200,8 +228,7 @@ def criar_do_catalogo(nomes: list[str] | None = None, refazer: bool = False, cfg
         return []
     proprio = projetista is None
     if proprio:
-        log("Carregando o Qwen3-TTS VoiceDesign (na primeira vez baixa ~4,5 GB)...")
-        projetista = _projetista(_cfg(cfg))
+        projetista = _projetista(_cfg(cfg), log)
     feitas = []
     try:
         for i, v in enumerate(alvo, 1):
@@ -254,7 +281,7 @@ def referencia_com_emocao(voz: Voz, emocao: str, cfg=None, projetista=None, log=
     if not arq.exists():
         log(f"  criando a versão '{emocao[:60]}' da voz {voz.nome} (só na primeira vez)...")
         proprio = projetista is None
-        projetista = projetista or _projetista(_cfg(cfg))
+        projetista = projetista or _projetista(_cfg(cfg), log)
         try:
             audio, sr = projetista.projetar(texto, f"{voz.instrucao} Speaking style: {emocao}.")
         finally:
@@ -277,9 +304,13 @@ def amostra(nome: str, texto: str | None = None, emocao: str | None = None, cfg=
     arq = voz.pasta / "amostras" / f"{_hash(texto, emocao or '', voz.texto_referencia)}.wav"
     if arq.exists():
         return arq
+    from . import instalacao
     from .tts.qwen_tts import QwenTTS
+    exigir_motor()
+    liberar_llm(cfg)
     ref = referencia_com_emocao(voz, emocao or "", cfg, log=log)
     n = cfg["narracao"]
+    instalacao.baixar_modelo(n["qwen_modelo"], "o modelo que narra", log=log)
     motor = QwenTTS(voz.nome, n["qwen_modelo"], n["dispositivo"], float(n["qwen_temperatura"]), referencia=ref)
     try:
         audio = motor.falar(texto)

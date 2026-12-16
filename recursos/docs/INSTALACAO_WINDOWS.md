@@ -80,7 +80,7 @@ Opcional: músicas em `recursos\musica\` e memes em `recursos\imagens\` (o nome 
 ## 9. Abra o DoomResume
 Dê dois cliques em `F:\Programas\doomstudy\DoomResume.exe` (dica: botão direito > **Enviar para > Área de trabalho** cria um atalho).
 
-1. Na página **Vozes**, crie as vozes do catálogo (na primeira vez baixa o modelo que cria vozes, uns 4,5 GB, para `recursos\modelos\`). Ouça e escolha a sua.
+1. Na página **Vozes**, siga o quadro **Prepare as vozes naturais**: se pedir, clique em **Instalar** (o DoomResume fecha, instala o motor de vozes numa janela preta e abre de novo sozinho) e depois em **Baixar e criar as vozes** (na primeira vez baixa uns 9 GB de modelos para `recursos\modelos\`). Ouça e clique em **Usar** na sua preferida.
 2. Em **Novo material**, arraste o PDF, escolha as opções e gere.
 
 Os vídeos ficam em `F:\Programas\doomstudy\saida\<nome do material>\videos\`.

@@ -91,6 +91,7 @@ python recursos\app\gerar.py apostila.pdf --episodios 5 --estilo fofoca --voz vo
 python recursos\app\gerar.py apostila.pdf --perfil tsundere --instrucoes "termine chamando para a parte 2"
 python recursos\app\gerar.py apostila.pdf --so 2,3 --refazer video # remonta só os vídeos 2 e 3
 
+cd recursos\app && python -m doomresume.instalacao   # instala o motor de vozes sem trocar o torch com CUDA
 python recursos\app\criar_vozes.py                 # cria as ~22 vozes do catálogo
 python recursos\app\criar_vozes.py --listar
 python recursos\app\criar_vozes.py --nova pirata "Old Brazilian pirate captain, raspy and loud"
@@ -132,6 +133,7 @@ Testes sem GPU (precisam do FFmpeg e do espeak-ng no sistema):
 python recursos\app\tests\teste_ponta_a_ponta.py   # pipeline inteiro com Ollama falso
 python recursos\app\tests\teste_interface.py       # servidor, roteiros, edição, vídeos, perfis
 python recursos\app\tests\teste_vozes_perfis.py    # banco de vozes e personalidades
+python recursos\app\tests\teste_instalacao.py     # instalador do motor de vozes e download dos modelos
 python recursos\app\tests\teste_organizacao.py     # migração das pastas antigas e atualização
 ```
 

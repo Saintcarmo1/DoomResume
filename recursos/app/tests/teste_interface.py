@@ -35,6 +35,62 @@ def esperar(cli, limite: float = 300) -> dict:
     raise TimeoutError("trabalho não terminou")
 
 
+def testar_motor_de_vozes(cli, servidor, v: dict) -> None:
+    """Página Vozes: instalar o motor, baixar os modelos e criar o catálogo (tudo de mentira)."""
+    from doomresume import instalacao, vozes
+    m = v["motor"]
+    assert {"instalado", "gpu", "torch", "modelos", "motor_config"} <= set(m) and len(m["modelos"]) == 2, m
+
+    feito: list = []
+
+    class TimerFalso:  # o servidor fecharia o programa depois de abrir a janela de instalação
+        def __init__(self, segundos, funcao):
+            feito.append(("fechar", segundos))
+
+        def start(self):
+            pass
+
+    orig = (instalacao.motor_instalado, instalacao.baixar_modelo, instalacao.abrir_janela_de_instalacao,
+            vozes.criar_do_catalogo, vozes.liberar_llm, servidor.threading.Timer)
+    try:
+        instalacao.abrir_janela_de_instalacao = lambda esperar_pid, reabrir: feito.append(("janela", esperar_pid, reabrir))
+        servidor.threading.Timer = TimerFalso
+        assert cli.post("/api/vozes/instalar-motor").json()["ok"]
+        assert feito == [("janela", os.getpid(), True), ("fechar", 1.5)], feito
+        servidor.threading.Timer = orig[-1]
+
+        instalacao.motor_instalado = lambda: False
+        r = cli.post("/api/vozes/criar-catalogo")
+        assert r.status_code == 400 and "Instalar motor de vozes" in r.json()["detail"], r.text
+        assert cli.post("/api/vozes/criar", json={"nome": "x", "descricao": "y"}).status_code == 400
+
+        instalacao.motor_instalado = lambda: True
+
+        def baixar_falso(repo, nome, log, progresso):
+            progresso(2_000_000_000, 4_500_000_000)
+            log(f"Baixando {nome}")
+            feito.append(("baixou", repo))
+
+        def criar_falso(cfg, log):
+            log("[1/2] narrador_animado: animado")
+            log("[2/2] gamer: gamer")
+
+        instalacao.baixar_modelo = baixar_falso
+        vozes.criar_do_catalogo = criar_falso
+        vozes.liberar_llm = lambda cfg: feito.append("liberou_llm")
+        assert cli.post("/api/vozes/criar-catalogo").json()["tipo"] == "vozes"
+        t = esperar(cli)
+        assert t["estado"] == "pronto" and t["feitas"] == ["modelos", "vozes"], t
+        assert t["detalhe"] == "voz 2 de 2", t
+        assert [f[1] for f in feito if f[0] == "baixou"] == [
+            "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign", "Qwen/Qwen3-TTS-12Hz-1.7B-Base"], feito
+        assert "liberou_llm" in feito
+        assert any("[2/2] gamer" in linha["msg"] for linha in t["linhas"]), t["linhas"]
+    finally:
+        (instalacao.motor_instalado, instalacao.baixar_modelo, instalacao.abrir_janela_de_instalacao,
+         vozes.criar_do_catalogo, vozes.liberar_llm, servidor.threading.Timer) = orig
+
+
 def main() -> None:
     shutil.rmtree(TMP, ignore_errors=True)
     TMP.mkdir(parents=True)
@@ -119,6 +175,7 @@ video: {{encoder: libx264}}
     assert not any(p["id"] == salvo["id"] for p in cli.get("/api/personalidades").json()["meus"])
     v = cli.get("/api/vozes").json()
     assert v["disponivel"] and v["vozes"], v
+    testar_motor_de_vozes(cli, servidor, v)
 
     assert cli.get("/arquivos/../config.yaml").status_code == 404
     srv.shutdown()

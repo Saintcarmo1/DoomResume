@@ -662,6 +662,7 @@ def criar_app() -> FastAPI:
                 raise HTTPException(409, "Espere o trabalho atual terminar para ouvir uma voz nova.")
             V = _modulo("vozes")
             if cfg.narracao.motor == "qwen" and V is not None:
+                _exigir_motor(V)
                 with trava_amostra:
                     return FileResponse(V.amostra(a.voz, texto, a.emocao or None, cfg=cfg), media_type="audio/wav")
             with trava_amostra:
@@ -743,7 +744,33 @@ def criar_app() -> FastAPI:
         if V is None:
             return {"disponivel": False, "vozes": []}
         lista = V.catalogo()
-        return {"disponivel": True, "vozes": [info_voz(v) for v in lista], "ativa": carregar().narracao.voz}
+        cfg = carregar()
+        motor = None
+        I = _modulo("instalacao")
+        if I is not None:
+            try:
+                motor = I.estado(cfg)
+            except Exception as e:  # noqa: BLE001 - a página abre mesmo assim
+                motor = {"erro": str(e)}
+        return {"disponivel": True, "vozes": [info_voz(v) for v in lista], "ativa": cfg.narracao.voz,
+                "motor": motor}
+
+    def _exigir_motor(V):
+        try:
+            V.exigir_motor()
+        except RuntimeError as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.post("/api/vozes/instalar-motor")
+    def instalar_motor():
+        """Fecha o DoomResume e instala o motor de vozes numa janela própria (o pip não troca
+        arquivos que o programa aberto está usando). A janela abre o DoomResume de novo no fim."""
+        if trabalho.estado == "rodando":
+            raise HTTPException(409, "Espere o trabalho atual terminar antes de instalar.")
+        from .. import instalacao
+        instalacao.abrir_janela_de_instalacao(esperar_pid=os.getpid(), reabrir=True)
+        threading.Timer(1.5, lambda: os._exit(0)).start()
+        return {"ok": True}
 
     @app.get("/api/vozes/{nome}/referencia")
     def referencia_voz(nome: str):
@@ -771,6 +798,7 @@ def criar_app() -> FastAPI:
         if not nome or not descricao:
             raise HTTPException(400, "Preencha o nome e a descrição da voz.")
         _gpu_livre()
+        _exigir_motor(V)
         with trava_amostra:
             v = V.criar_por_descricao(nome, descricao, descricao=descricao[:120], cfg=carregar())
         return info_voz(v) if v is not None else {"nome": nome}
@@ -787,6 +815,7 @@ def criar_app() -> FastAPI:
         if ext not in EXT_AUDIO:
             raise HTTPException(400, "Use um áudio WAV, MP3, M4A, OGG ou FLAC.")
         _gpu_livre()
+        _exigir_motor(V)
         dados = await request.body()
         with tempfile.TemporaryDirectory() as tmp:
             arq = Path(tmp) / f"gravacao{ext}"
@@ -811,6 +840,7 @@ def criar_app() -> FastAPI:
             raise HTTPException(404, "Voz não encontrada") from e
         if v.origem == "gravacao":
             raise HTTPException(400, "Voz clonada de gravação: para refazer, clone de novo com outro áudio.")
+        _exigir_motor(V)
         with trava_amostra:
             v = V.criar_por_descricao(v.nome, v.instrucao or v.descricao, v.descricao, v.genero, v.tags,
                                       cfg=carregar(), texto=v.texto_referencia or V.TEXTO_REFERENCIA_PADRAO,
@@ -819,14 +849,34 @@ def criar_app() -> FastAPI:
 
     @app.post("/api/vozes/criar-catalogo")
     def criar_catalogo():
-        """Cria de uma vez todas as vozes do catálogo que ainda não existem (demora)."""
+        """Baixa os dois modelos de voz (só na primeira vez) e cria de uma vez todas as vozes do
+        catálogo que ainda não existem. Demora: roda como trabalho, com o andamento na tela Gerando."""
         V = _modulo("vozes")
         if V is None:
             raise HTTPException(501, "Banco de vozes não instalado")
+        _exigir_motor(V)
+        from .. import instalacao
 
         def alvo():
-            trabalho.etapa_atual = ""
-            V.criar_do_catalogo(cfg=carregar(), log=trabalho.registrar)
+            cfg = carregar()
+            n = cfg.narracao
+            trabalho.etapa_atual = "modelos"
+            V.liberar_llm(cfg)
+            for repo, nome in ((n.qwen_design, "o modelo que cria as vozes"), (n.qwen_modelo, "o modelo que narra")):
+                def progresso(feito, total, nome=nome):
+                    trabalho.detalhe = (f"{nome[2:]}: {instalacao.gb(feito)} de {instalacao.gb(total)} GB"
+                                        if total else f"{nome[2:]}: {instalacao.gb(feito)} GB")
+                instalacao.baixar_modelo(repo, nome, log=trabalho.registrar, progresso=progresso)
+            trabalho.feitas.append("modelos")
+            trabalho.etapa_atual, trabalho.detalhe = "vozes", ""
+
+            def log(msg: str) -> None:
+                m = re.match(r"\[(\d+)/(\d+)\]", msg.strip())
+                if m:
+                    trabalho.detalhe = f"voz {m.group(1)} de {m.group(2)}"
+                trabalho.registrar(msg)
+
+            V.criar_do_catalogo(cfg=cfg, log=log)
 
         trabalho.iniciar("", "vozes", alvo)
         return trabalho.resumo()

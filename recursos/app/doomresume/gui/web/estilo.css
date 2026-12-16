@@ -264,6 +264,12 @@ input[type=range] { width: 150px; accent-color: #5B3FE0; }
 :root.escuro .voz .tag { color: #CDBFFF; }
 .voz .botoes { display: flex; gap: 6px; margin-top: auto; padding-top: 6px; }
 .voz.falta { opacity: .75; }
+.motor-vozes { padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+.motor-cab { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.motor-cab strong { font-size: 15px; }
+.passos .etapa { height: auto; min-height: 44px; padding: 6px 0; }
+.passos .etapa .nome small { display: block; font-size: 12px; font-weight: 400; color: var(--tx2); margin-top: 2px; }
+.passos .etapa.feita .nome { color: var(--tx2); }
 .lateral-vozes { width: 300px; flex-shrink: 0; display: flex; flex-direction: column; gap: 14px; }
 
 /* aviso */
@@ -280,3 +286,4 @@ input[type=range] { width: 150px; accent-color: #5B3FE0; }
   .coluna-arquivo, .lista-eps, .preview { width: auto; }
   .duas { grid-template-columns: minmax(0, 1fr); }
 }
+label.btn.desligado { opacity: .45; pointer-events: none; }

@@ -24,10 +24,11 @@ def _carregar(repo: str, dispositivo: str):
         from qwen_tts import Qwen3TTSModel
     except ImportError as e:
         raise ImportError(
-            "Qwen3-TTS não instalado. Rode:\n"
-            "  python -m pip install torchaudio --index-url https://download.pytorch.org/whl/cu126\n"
-            "  python -m pip install qwen-tts\n"
-            "ou use a voz antiga com --narracao kokoro") from e
+            "Motor de vozes (Qwen3-TTS) não instalado. Na página Vozes do DoomResume, clique em "
+            "\"Instalar motor de vozes\", ou rode na pasta recursos\\app:  python -m doomresume.instalacao\n"
+            "(ou use a voz antiga com --narracao kokoro)") from e
+    from ..instalacao import baixar_modelo
+    baixar_modelo(repo)  # só na primeira vez; mostra o progresso
     usar_gpu = dispositivo == "cuda" and torch.cuda.is_available()
     return Qwen3TTSModel.from_pretrained(
         repo,
