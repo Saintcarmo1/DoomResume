@@ -38,9 +38,9 @@ Com `--navegador` ela abre no navegador em vez da janela própria.
 
 ## Atualizar
 
-Quando houver versão nova, aparece **Atualizar · Nova versão** no canto de baixo da barra lateral. Um clique baixa só os arquivos de código que mudaram (alguns KB), reinstala bibliotecas só se a lista delas mudou e reabre o programa.
+O programa procura versão nova sozinho ao abrir (e a cada 30 minutos). Para procurar na hora, clique em **Procurar atualizações**, ao lado do número da versão, no pé da barra lateral. Quando houver versão nova, aparece o botão **Atualizar**: um clique baixa só os arquivos de código que mudaram (alguns KB), reinstala bibliotecas só se a lista delas mudou e reabre o programa.
 
-Pelo terminal dá no mesmo: `git pull` na pasta do programa.
+Só chegam por aí as **versões publicadas** (as [releases](https://github.com/Saintcarmo1/doomstudy/releases) do GitHub). O que ainda está em desenvolvimento no main não aparece até virar uma versão.
 
 ## A interface
 
@@ -109,7 +109,7 @@ recursos\app\
 ├── doomresume\
 │   ├── config.py         caminhos (APP, RECURSOS, RAIZ) e leitura do config
 │   ├── inicio.py         prepara o ambiente e move o layout antigo das pastas
-│   ├── atualizacao.py    botão Atualizar (git pull + pip só se precisar)
+│   ├── atualizacao.py    procurar/instalar versões publicadas (tags vX.Y.Z) + pip só se precisar
 │   ├── leitura.py        extrai texto
 │   ├── roteirista.py     resumo -> plano da série -> roteiros
 │   ├── tts\              motores de voz: qwen (padrão), kokoro, piper, espeak (teste)
@@ -134,6 +134,12 @@ python recursos\app\tests\teste_interface.py       # servidor, roteiros, ediçã
 python recursos\app\tests\teste_vozes_perfis.py    # banco de vozes e personalidades
 python recursos\app\tests\teste_organizacao.py     # migração das pastas antigas e atualização
 ```
+
+Publicar uma versão nova (é o que faz o botão Atualizar aparecer nos PCs):
+1. Troque `__version__` em `recursos/app/doomresume/__init__.py` (ex. `0.3.0`) e junte no main.
+2. Crie a tag anotada com as notas, uma por linha (são elas que aparecem no aviso de atualização):
+   `git tag -a v0.3.0 -m "DoomResume 0.3.0" -m "- Pacote de vozes novo"` e `git push origin v0.3.0`.
+3. Crie a release no GitHub a partir dessa tag, com as mesmas notas.
 
 ## Problemas comuns
 
