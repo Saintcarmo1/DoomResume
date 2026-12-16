@@ -41,7 +41,7 @@ Passo a passo detalhado para instalar tudo em `F:\Programas\doomstudy`: veja [IN
    ```
 5. **Projeto**, na pasta do código:
    ```
-   py -3.12 -m venv .venv
+   py -V:3.12 -m venv .venv
    .venv\Scripts\activate
    pip install torch --index-url https://download.pytorch.org/whl/cu126
    pip install -r requirements.txt

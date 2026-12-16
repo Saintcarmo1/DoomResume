@@ -5,12 +5,20 @@ Tudo fica no NVMe externo (F:). A instalação (passos 1 a 7) é feita uma vez s
 ## 0. Antes de começar: fixe a letra F:
 Botão direito no menu Iniciar > **Gerenciamento de Disco** > botão direito no NVMe externo > **Alterar letra da unidade e caminho** > deixe como **F:**. Se a letra mudar um dia, o Python e o Ollama deixam de ser encontrados.
 
-## 1. Python 3.12
-1. Baixe o instalador do Python **3.12** em https://www.python.org/downloads/windows/ (o Kokoro ainda não funciona no 3.13).
-2. Na primeira tela, marque **"Add python.exe to PATH"** e clique em **"Customize installation"**.
-3. Clique em **Next**. Na tela "Advanced Options", em "Customize install location", coloque:
-   `F:\Programas\Python312`
-4. Clique em **Install**.
+## 1. Python 3.12 (pelo "Python install manager")
+O python.org agora distribui o **Python install manager** (`python-manager-xx.msix`). Ele mesmo fica no C: (é pequeno e não dá para mudar), mas as versões do Python que ele instala vão para a pasta que você escolher.
+1. Dê dois cliques no `python-manager-xx.msix` e clique em **Instalar**.
+2. Abra um PowerShell novo e diga para ele instalar os Pythons em `F:\Programas\Python`:
+   ```
+   New-Item -ItemType Directory -Force "$env:APPDATA\Python" | Out-Null
+   '{ "install_dir": "F:\\Programas\\Python" }' | Set-Content -Encoding ascii "$env:APPDATA\Python\pymanager.json"
+   ```
+3. Instale o Python 3.12 (o Kokoro ainda não funciona no 3.13+):
+   ```
+   py install 3.12
+   ```
+   Se ele fizer perguntas de configuração (PATH, caminhos longos), responda `y`.
+4. Confira com `py list`: o 3.12 tem que aparecer com caminho em `F:\Programas\Python`.
 
 ## 2. FFmpeg
 Abra o **PowerShell** (menu Iniciar > digite PowerShell) e rode:
@@ -47,7 +55,7 @@ Baixe o arquivo `.msi` mais recente em https://github.com/espeak-ng/espeak-ng/re
 **Feche e abra o PowerShell de novo** (para ele enxergar o Python e o FFmpeg) e rode, um por vez:
 ```
 cd F:\Programas\doomstudy
-py -3.12 -m venv .venv
+py -V:3.12 -m venv .venv
 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 .venv\Scripts\activate
 pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cu126
@@ -62,7 +70,7 @@ python --version
 ffmpeg -version
 ollama list
 ```
-Deve aparecer Python 3.12, a versão do FFmpeg e o `qwen3:14b` na lista.
+Deve aparecer Python 3.12 (dentro do `.venv` ativado), a versão do FFmpeg e o `qwen3:14b` na lista.
 
 ## 8. Coloque o gameplay
 Copie os vídeos `.mp4` de gameplay para:
