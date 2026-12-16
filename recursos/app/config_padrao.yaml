@@ -4,6 +4,7 @@
 # (com o nome da seção) para recursos/config.yaml e troque o valor lá.
 
 saida: saida            # pasta dos vídeos (relativa à pasta do DoomResume.exe)
+idioma: pt-BR           # idioma e sotaque dos vídeos: pt-BR, pt-PT, es-419, es-ES, en-US, en-GB, fr-FR, it-IT
 
 roteiro:
   motor: ollama

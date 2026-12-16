@@ -71,6 +71,13 @@
     </div>
   </header>
 
+  <div class="faixa-interrompido" id="interrompido" role="alert" hidden>
+    <span id="interrompido-texto"></span>
+    <span style="flex: 1"></span>
+    <button class="btn peq" id="interrompido-descartar">Deixar para lá</button>
+    <button class="btn peq pri" id="interrompido-continuar">Continuar de onde parou</button>
+  </div>
+
   <div class="conteudo">
 
     <!-- NOVO MATERIAL -->
@@ -110,6 +117,7 @@
             <div class="linha"><span>Quantidade de vídeos</span>
               <div class="passo"><span class="dica" id="qtd"></span>
                 <div class="pilulas"><button id="menos" aria-label="Menos vídeos">−</button><button id="mais" aria-label="Mais vídeos">+</button></div></div></div>
+            <div class="linha"><label for="idioma">Idioma e sotaque</label><div class="valor"><select class="campo" id="idioma"></select></div></div>
             <div class="linha"><span>Quem fala</span><div class="pilulas" id="formatos"></div></div>
             <div class="linha"><span>Quiz no fim do vídeo</span><div class="valor"><span class="dica">pergunta com contagem regressiva</span><button class="chave" id="quiz" role="switch" aria-label="Quiz no fim do vídeo"></button></div></div>
           </div>
@@ -354,6 +362,19 @@
       <span style="flex: 1"></span>
       <button type="button" class="btn" id="estilo-cancelar">Cancelar</button>
       <button type="button" class="btn pri" id="estilo-salvar">Salvar estilo</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialogo" id="dlg-recente" aria-labelledby="recente-nome">
+  <form method="dialog" class="dialogo-corpo">
+    <h2 id="recente-nome"></h2>
+    <div class="dica" id="recente-info" style="margin: -8px 0 16px"></div>
+    <div class="dialogo-pe">
+      <button type="button" class="btn perigo" id="recente-apagar">Apagar de vez</button>
+      <span style="flex: 1"></span>
+      <button type="submit" class="btn" value="cancelar">Cancelar</button>
+      <button type="button" class="btn pri" id="recente-ocultar">Tirar dos Recentes</button>
     </div>
   </form>
 </dialog>

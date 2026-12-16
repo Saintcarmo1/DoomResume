@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from . import personalidades
+from . import idiomas, personalidades
 from .alinhamento import criar_alinhador
 from .config import Secao, caminho
 from .legendas import gerar_ass
@@ -48,6 +48,7 @@ def slug(txt: str, limite: int = 50) -> str:
 class Pipeline:
     def __init__(self, cfg: Secao, material: Path, refazer: str = "", so_episodios: set[int] | None = None):
         personalidades.aplicar_no_config(cfg)  # perfil -> personalidade, emoção, ritmo e voz
+        idiomas.aplicar_no_config(cfg)  # vozes do idioma escolhido
         self.cfg = cfg
         self.material = material
         self.pasta = caminho(cfg.saida) / slug(material.stem)
@@ -71,6 +72,16 @@ class Pipeline:
         pasta_rot = self.pasta / "roteiros"
         plano_arq = self.pasta / "plano.json"
         refazer = self._refazer("roteiro")
+        primeiro = pasta_rot / "ep01.json"
+        if not refazer and primeiro.exists():
+            from .idiomas import codigo, info
+            try:
+                antes = codigo(ler_json(primeiro).get("idioma") or None)
+            except (OSError, ValueError):
+                antes = codigo(self.cfg)
+            if antes != codigo(self.cfg):  # trocou o idioma: os roteiros são escritos de novo no idioma novo
+                self.log(f"Os roteiros estão em {info(antes)['nome']}: escrevendo de novo em {info(self.cfg)['nome']}.")
+                refazer = True
         if not refazer and plano_arq.exists() and any(pasta_rot.glob("ep*.json")):
             plano = ler_json(plano_arq)
             n = len(plano["episodios"])
@@ -82,9 +93,12 @@ class Pipeline:
         escritor.llm.verificar()
         if refazer:
             # Roteiros novos: as narrações e vídeos antigos (e episódios que o plano novo não tem mais)
-            # não podem ser reaproveitados.
+            # não podem ser reaproveitados. Apaga tudo logo no começo: se o app fechar no meio, continuar
+            # (sem refazer) escreve só o que falta, sem misturar o plano velho com os roteiros novos.
             for arq in pasta_rot.glob("ep*.json"):
                 arq.unlink()
+            for velho in ("texto.txt", "topicos.json", "plano.json"):
+                (self.pasta / velho).unlink(missing_ok=True)
             for n in range(1, 100):
                 if (self.pasta / f"ep{n:02d}").exists() or any((self.pasta / "videos").glob(f"{n:02d} - *.mp4")):
                     invalidar_episodio(self.pasta, n)
@@ -123,7 +137,7 @@ class Pipeline:
 
     # ------------------------------------------------------------------
     def _com_quiz(self, r: Roteiro) -> bool:
-        return bool(self.cfg.roteiro.get("quiz", True)) and bool(falas_do_quiz(r.quiz))
+        return bool(self.cfg.roteiro.get("quiz", True)) and bool(falas_do_quiz(r.quiz, r.idioma or None))
 
     def narrar(self, roteiros: list[Roteiro]) -> dict[int, float]:
         duracoes, pendentes = {}, []
@@ -153,8 +167,9 @@ class Pipeline:
             for r in pendentes:
                 ep = self.pasta / f"ep{r.numero:02d}"
                 self.log(f"Narrando vídeo {r.numero}...")
+                (ep / "roteiro_tempos.json").unlink(missing_ok=True)  # fechar no meio não deixa narração velha valendo
                 if self._com_quiz(r):
-                    r.falas = [f for f in r.falas if not f.tipo] + falas_do_quiz(r.quiz)
+                    r.falas = [f for f in r.falas if not f.tipo] + falas_do_quiz(r.quiz, r.idioma or None)
                 d = narrar_roteiro(motor, r, ep / "narracao.wav", float(self.cfg.narracao.pausa_entre_falas),
                                    motor_b if r.dialogo else None, float(self.cfg.narracao.get("pausa_quiz", 3.0)))
                 salvar_json(ep / "roteiro_tempos.json",

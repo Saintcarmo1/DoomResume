@@ -66,6 +66,7 @@ class Opcoes(BaseModel):
     formato: Optional[str] = None       # narrador | dialogo
     voz_dialogo: Optional[str] = None   # no diálogo: a voz de quem pergunta
     quiz: Optional[bool] = None         # quiz no fim de cada vídeo
+    idioma: Optional[str] = None        # idioma e sotaque dos vídeos (idiomas.py), ex.: pt-BR, en-US
 
 
 def ler_preferencias() -> dict:
@@ -110,6 +111,9 @@ def montar_config(op: Opcoes):
         extra["narracao"]["voz_dialogo"] = op.voz_dialogo
     if op.quiz is not None:
         extra["roteiro"]["quiz"] = bool(op.quiz)
+    if op.idioma:
+        from ..idiomas import codigo
+        extra["idioma"] = codigo(op.idioma)
     return carregar(extra)
 
 
@@ -204,7 +208,42 @@ class Trabalho:
         self.fila: list[dict] = []        # {"id", "projeto", "tipo", "alvo"}
         self.historico: list[dict] = []   # os últimos que terminaram, do mais novo ao mais velho
         self.ao_terminar = None           # chamado (fora da trava) com a entrada do histórico
+        # Retomar depois de fechar no meio: o pedido do trabalho atual e os da fila ficam num arquivo.
+        # Se o DoomResume fechar sem terminar, na próxima abertura eles aparecem como "interrompidos".
+        self.arquivo: Path | None = None
+        self.pedido: dict | None = None
+        self.interrompidos: list[dict] = []
         self._zerar("", "")
+
+    def carregar_interrompidos(self, arquivo: Path) -> None:
+        self.arquivo = arquivo
+        try:
+            dados = json.loads(arquivo.read_text(encoding="utf-8")) if arquivo.exists() else {}
+        except (OSError, ValueError):
+            dados = {}
+        itens = list(dados.get("interrompidos") or [])
+        if dados.get("atual"):
+            itens.append({**dados["atual"], "comecou": True})
+        itens += [f for f in dados.get("fila") or []]
+        self.interrompidos = [i for i in itens if isinstance(i, dict) and i.get("rota")]
+        self._salvar()
+
+    def _salvar(self) -> None:
+        if self.arquivo is None:
+            return
+        dados = {"interrompidos": self.interrompidos,
+                 "atual": self.pedido if self.estado == "rodando" else None,
+                 "fila": [f["pedido"] for f in self.fila if f.get("pedido")]}
+        try:
+            if not any(dados.values()):
+                self.arquivo.unlink(missing_ok=True)
+                return
+            tmp = self.arquivo.with_name(self.arquivo.name + ".tmp")
+            tmp.parent.mkdir(parents=True, exist_ok=True)
+            tmp.write_text(json.dumps(dados, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, self.arquivo)
+        except OSError:  # nunca derruba um trabalho por causa disso
+            pass
 
     def _zerar(self, projeto: str, tipo: str) -> None:
         self.id = self.n  # cada trabalho tem um número: a tela percebe quando um da fila emenda no outro
@@ -247,7 +286,8 @@ class Trabalho:
     def ocupado(self) -> bool:
         return bool(self.thread and self.thread.is_alive())
 
-    def iniciar(self, projeto: str, tipo: str, alvo, fila: bool = False, chave: str = "") -> int | None:
+    def iniciar(self, projeto: str, tipo: str, alvo, fila: bool = False, chave: str = "",
+                pedido: dict | None = None) -> int | None:
         """Começa agora. Se já tem um rodando: com fila=True entra na fila e devolve a posição
         (1 = o próximo); sem fila, erro 409."""
         with self.trava:
@@ -258,12 +298,15 @@ class Trabalho:
                 if any(f["chave"] == chave for f in self.fila):
                     raise HTTPException(409, "Esse pedido já está na fila.")
                 self.n += 1
-                self.fila.append({"id": self.n, "projeto": projeto, "tipo": tipo, "alvo": alvo, "chave": chave})
+                self.fila.append({"id": self.n, "projeto": projeto, "tipo": tipo, "alvo": alvo, "chave": chave,
+                                  "pedido": pedido})
+                self._salvar()
                 return len(self.fila)
-            self._comecar(projeto, tipo, alvo)
+            self._comecar(projeto, tipo, alvo, pedido=pedido)
             return None
 
-    def _comecar(self, projeto: str, tipo: str, alvo, id_: int | None = None) -> None:  # com a trava na mão
+    def _comecar(self, projeto: str, tipo: str, alvo, id_: int | None = None,
+                 pedido: dict | None = None) -> None:  # com a trava na mão
         if id_ is None:
             self.n += 1
         self._zerar(projeto, tipo)
@@ -272,6 +315,8 @@ class Trabalho:
             self.linhas.append({"t": time.strftime("%H:%M:%S"), "msg": "Próximo da fila começou."})
         self.cancelar = False
         self.estado = "rodando"
+        self.pedido = pedido
+        self._salvar()
         self.thread = threading.Thread(target=self._rodar, args=(alvo,), daemon=True)
         self.thread.start()
 
@@ -281,6 +326,7 @@ class Trabalho:
             antes = len(self.fila)
             self.fila = [f for f in self.fila if not (
                 (id_ is None and projeto is None) or f["id"] == id_ or (projeto is not None and f["projeto"] == projeto))]
+            self._salvar()
             return antes - len(self.fila)
 
     def _rodar(self, alvo) -> None:
@@ -293,8 +339,12 @@ class Trabalho:
             self.estado = "cancelado"
             self.linhas.append({"t": time.strftime("%H:%M:%S"), "msg": "Parado. O que já ficou pronto foi salvo."})
         except Exception as e:  # noqa: BLE001 - qualquer erro vai para a tela
+            import traceback
+
+            from ..erros import explicar
+            traceback.print_exc()  # o técnico vai para recursos/interface.log; na tela, a explicação
             self.estado = "erro"
-            self.erro = str(e) or e.__class__.__name__
+            self.erro = explicar(e)
             self.linhas.append({"t": time.strftime("%H:%M:%S"), "msg": f"ERRO: {self.erro}"})
         finally:
             self.fim = time.time()
@@ -302,9 +352,12 @@ class Trabalho:
                      "erro": self.erro, "segundos": round(self.fim - self.inicio), "hora": time.strftime("%H:%M")}
             with self.trava:
                 self.historico = [feito, *self.historico][:15]
+                self.pedido = None
                 proximo = self.fila.pop(0) if self.fila else None
                 if proximo:
-                    self._comecar(proximo["projeto"], proximo["tipo"], proximo["alvo"], proximo["id"])
+                    self._comecar(proximo["projeto"], proximo["tipo"], proximo["alvo"], proximo["id"], proximo.get("pedido"))
+                else:
+                    self._salvar()
             if self.ao_terminar:
                 try:
                     self.ao_terminar(feito, restam=len(self.fila) + (1 if proximo else 0))
@@ -320,6 +373,8 @@ class Trabalho:
             "segundos": round((self.fim or time.time()) - self.inicio),
             "id": self.id, "fila": [{k: f[k] for k in ("id", "projeto", "tipo")} for f in self.fila],
             "historico": self.historico,
+            "interrompidos": [{"projeto": i.get("projeto", ""), "tipo": i.get("tipo", ""), "comecou": bool(i.get("comecou"))}
+                              for i in self.interrompidos],
         }
 
 
@@ -359,6 +414,7 @@ def info_projeto(p: Path) -> dict:
         "nome": p.name,
         "titulo": plano.get("titulo_serie") or p.name,
         "material": mat.name if mat else "",
+        "oculto": (p / ".oculto").exists(),  # tirado da lista Recentes (os arquivos continuam)
         "caracteres": len(texto.read_text(encoding="utf-8")) if texto.exists() else None,
         "episodios": len(plano.get("episodios", [])) or len(roteiros),
         "roteiros": len(roteiros),
@@ -454,6 +510,12 @@ def para_dict(obj) -> dict:
     return d
 
 
+def cfg_com_idioma():
+    """O config com o idioma escolhido na tela (fica nas preferências)."""
+    idioma = ler_preferencias().get("idioma")
+    return carregar({"idioma": idioma}) if idioma else carregar()
+
+
 def lista_vozes_curta(cfg) -> list[dict]:
     """Vozes que dá para escolher agora: as do banco (motor qwen) ou as fixas do Kokoro."""
     V = _modulo("vozes")
@@ -465,8 +527,9 @@ def lista_vozes_curta(cfg) -> list[dict]:
         vozes = [para_dict(v) for v in V.listar()]
     except Exception:  # noqa: BLE001 - banco de vozes com problema: cai no Kokoro
         return VOZES_KOKORO
-    return [{"id": v.get("nome"), "nome": v.get("rotulo") or str(v.get("nome", "")).replace("_", " ").capitalize(),
-             "descricao": v.get("descricao", "")} for v in vozes]
+    from ..idiomas import voz_no_idioma
+    return [{"id": v.get("nome"), "nome": v.get("rotulo") or voz_no_idioma(str(v.get("nome", "")), "pt-BR").replace("_", " ").capitalize(),
+             "descricao": v.get("descricao", ""), "idioma": v.get("idioma") or "pt-BR"} for v in vozes]
 
 
 def info_voz(v) -> dict:
@@ -480,6 +543,7 @@ def info_voz(v) -> dict:
         "tags": list(d.get("tags", []) or []), "origem": d.get("origem", ""), "pronta": bool(pronta),
         "atualizar": bool(getattr(v, "desatualizada", False)),  # criada com o sotaque antigo
         "audio": f"/api/vozes/{d.get('nome', '')}/referencia" if pronta else None,
+        "idioma": d.get("idioma") or "pt-BR",
     }
 
 
@@ -539,7 +603,22 @@ def criar_app() -> FastAPI:
         avisos.notificar(titulo, texto)
 
     trabalho.ao_terminar = avisar_fim
+    try:
+        trabalho.carregar_interrompidos(pasta_saida() / ".trabalhos.json")
+    except OSError:
+        pass
     trava_amostra = threading.Lock()
+
+    @app.exception_handler(Exception)
+    async def erro_inesperado(request: Request, exc: Exception):
+        """Qualquer erro não tratado vira uma mensagem clara na tela (e o técnico vai para o log)."""
+        import traceback
+
+        from fastapi.responses import JSONResponse
+
+        from ..erros import explicar
+        traceback.print_exception(exc)
+        return JSONResponse({"detail": explicar(exc)}, status_code=500)
 
     @app.get("/")
     def raiz():
@@ -557,13 +636,15 @@ def criar_app() -> FastAPI:
         estilos = [e["id"] for e in F.estilos()]
         pref = ler_preferencias()
         r = cfg.roteiro
+        from ..idiomas import codigo
+        from ..idiomas import lista as lista_idiomas
         padrao = {
             "perfil": r.get("perfil", "") or "", "instrucoes": r.get("instrucoes", "") or "",
             "modelo": cfg.roteiro.modelo, "estilo": cfg.roteiro.estilo, "modo": cfg.roteiro.modo,
             "episodios": cfg.roteiro.episodios, "voz": cfg.narracao.voz,
             "velocidade": float(cfg.narracao.velocidade), "musica": bool(cfg.musica.ativado),
             "formato": r.get("formato") or "narrador", "voz_dialogo": cfg.narracao.get("voz_dialogo") or "",
-            "quiz": bool(r.get("quiz", True)),
+            "quiz": bool(r.get("quiz", True)), "idioma": codigo(cfg),
         }
         padrao.update({k: v for k, v in pref.items() if k in padrao})
         return {
@@ -572,7 +653,7 @@ def criar_app() -> FastAPI:
             "gameplay": contar(caminho(cfg.fundo.pasta), EXT_VIDEO),
             "musicas": contar(caminho(cfg.musica.pasta), EXT_AUDIO),
             "imagens": contar(caminho(cfg.imagens.pasta), {".png", ".jpg", ".jpeg", ".webp"}),
-            "padrao": padrao, "pasta_saida": str(pasta_saida()),
+            "padrao": padrao, "pasta_saida": str(pasta_saida()), "idiomas": lista_idiomas(),
         }
 
     @app.get("/api/verificacao")
@@ -587,7 +668,8 @@ def criar_app() -> FastAPI:
         ok, modelos = modelos_ollama(cfg.roteiro.url)
         if not ok:
             item("ollama", "Ollama (a IA que escreve os roteiros)", "erro",
-                 "Não respondeu. Abra o Ollama (ícone da lhama perto do relógio) e clique em Verificar de novo.")
+                 "Não respondeu. Abra o Ollama (ícone da lhama perto do relógio) e clique em Verificar de novo. "
+                 "Se ele não está instalado, clique em Instalar o que falta.", "instalador")
         else:
             item("ollama", "Ollama (a IA que escreve os roteiros)", "ok", "Aberto e respondendo.")
             m = cfg.roteiro.modelo
@@ -595,8 +677,8 @@ def criar_app() -> FastAPI:
                 item("modelo", f"Modelo de texto {m}", "ok", "Baixado.")
             else:
                 item("modelo", f"Modelo de texto {m}", "erro",
-                     f"Não está baixado. Abra o Prompt de Comando e rode: ollama pull {m}"
-                     + (f" (ou escolha um que você já tem: {', '.join(modelos[:4])})" if modelos else ""))
+                     f"Não está baixado. Clique em Instalar o que falta (ou rode no Prompt de Comando: ollama pull {m})"
+                     + (f". Ou escolha um que você já tem: {', '.join(modelos[:4])}" if modelos else ""), "instalador")
             mv = cfg.roteiro.get("modelo_visao") or "qwen3-vl:8b"
             if mv in modelos or f"{mv}:latest" in modelos:
                 item("visao", "Leitura de fotos do caderno (opcional)", "ok", f"{mv} baixado.")
@@ -617,7 +699,8 @@ def criar_app() -> FastAPI:
             item("ffmpeg", "FFmpeg (monta os vídeos)", "ok", "Encontrado.")
         else:
             item("ffmpeg", "FFmpeg (monta os vídeos)", "erro",
-                 "Não encontrado. Instale pelo Prompt de Comando com: winget install ffmpeg, e reabra o DoomResume.")
+                 "Não encontrado. Clique em Instalar o que falta (o DoomResume fecha, instala e abre de novo).",
+                 "instalador")
         if cfg.narracao.motor == "qwen" and I is not None:
             V = _modulo("vozes")
             prontas = len(V.listar()) if V else 0
@@ -639,7 +722,50 @@ def criar_app() -> FastAPI:
         n = contar(caminho(cfg.imagens.pasta), {".png", ".jpg", ".jpeg", ".webp"})
         item("imagens", "Imagens e memes (opcional)", "ok" if n else "aviso",
              f"{n} {'imagens' if n > 1 else 'imagem'}." if n else "Nenhuma: os vídeos saem sem as imagens que pipocam.", "imagens")
+        from ..config import RECURSOS
+        from ..erros import pastas_sem_permissao
+        ruins = pastas_sem_permissao([RECURSOS, pasta_saida()])
+        if ruins:
+            item("permissoes", "Permissão para gravar nas pastas", "erro",
+                 f"O Windows não deixa gravar em {len(ruins)} pasta{'s' if len(ruins) > 1 else ''} (ex.: {ruins[0]}). "
+                 "Por isso só funcionava como Administrador. Clique em Consertar: o Windows pede confirmação uma vez.",
+                 "permissoes")
         return {"itens": itens, "pronto": not any(i["estado"] == "erro" for i in itens)}
+
+    @app.post("/api/instalador/abrir")
+    def abrir_instalador():
+        """Fecha o DoomResume e roda o instalador (instala o que falta e abre o programa de novo)."""
+        if trabalho.estado == "rodando":
+            raise HTTPException(409, "Espere o trabalho atual terminar antes de instalar.")
+        ps1 = APP / "instalador" / "instalar.ps1"
+        if sys.platform != "win32" or not ps1.exists():
+            raise HTTPException(400, "O instalador só roda no Windows.")
+        subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps1)],
+                         creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0), cwd=str(APP.parent.parent))
+        threading.Timer(1.5, lambda: os._exit(0)).start()
+        return {"ok": True}
+
+    @app.post("/api/permissoes/consertar")
+    def consertar_permissoes():
+        from ..config import RAIZ
+        from ..erros import consertar_permissoes as consertar
+        from ..erros import pastas_sem_permissao
+        try:
+            consertar(RAIZ)
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(400, f"Não deu para consertar: {e}. Se você recusou o pedido do Windows, tente de novo.") from e
+        saida = pasta_saida()
+        if saida.resolve().is_relative_to(RAIZ.resolve()) is False:
+            try:
+                consertar(saida)
+            except Exception:  # noqa: BLE001
+                pass
+        from ..config import RECURSOS
+        ruins = pastas_sem_permissao([RECURSOS, saida])
+        if ruins:
+            raise HTTPException(400, f"Ainda não dá para gravar em {ruins[0]}. Feche o DoomResume, clique com o botão "
+                                     "direito na pasta > Propriedades > Segurança e dê Controle total ao seu usuário.")
+        return {"ok": True}
 
     @app.get("/api/projetos")
     def projetos():
@@ -653,6 +779,7 @@ def criar_app() -> FastAPI:
         if trabalho.ocupado() and trabalho.projeto == pasta.name:
             raise HTTPException(409, "Esse material está gerando agora. Espere terminar para mandar outra versão dele.")
         pasta.mkdir(parents=True, exist_ok=True)
+        (pasta / ".oculto").unlink(missing_ok=True)  # mandou de novo: volta para os Recentes
         antigo = material_do_projeto(pasta)
         if antigo and (antigo.name != nome or antigo.read_bytes() != dados):
             # Material novo ou atualizado: o texto extraído e os tópicos do antigo não valem mais
@@ -817,11 +944,46 @@ def criar_app() -> FastAPI:
 
         chave = json.dumps([ped.projeto, ped.so_roteiro, refazer, sorted(so or []), sorted(ped.falas or []),
                             ped.opcoes.model_dump() if hasattr(ped.opcoes, "model_dump") else ped.opcoes.dict()])
-        posicao = trabalho.iniciar(ped.projeto, "roteiro" if ped.so_roteiro else "videos", alvo, fila=ped.fila, chave=chave)
+        tipo = "roteiro" if ped.so_roteiro else "videos"
+        dados_ped = ped.model_dump() if hasattr(ped, "model_dump") else ped.dict()
+        posicao = trabalho.iniciar(ped.projeto, tipo, alvo, fila=ped.fila, chave=chave,
+                                   pedido={"rota": "gerar", "projeto": ped.projeto, "tipo": tipo, "dados": dados_ped})
         return {**trabalho.resumo(), "posicao_na_fila": posicao}
 
     @app.get("/api/trabalho")
     def ver_trabalho():
+        return trabalho.resumo()
+
+    @app.post("/api/interrompidos/continuar")
+    def continuar_interrompidos():
+        """O DoomResume fechou no meio de um trabalho: pede tudo de novo, na mesma ordem. Cada etapa já
+        pronta (texto, roteiros, narrações, vídeos) fica salva em disco e é pulada: continua de onde parou."""
+        itens, trabalho.interrompidos = trabalho.interrompidos, []
+        trabalho._salvar()
+        feitos, erros = 0, []
+        for item in itens:
+            dados = dict(item.get("dados") or {})
+            try:
+                if item.get("rota") == "gerar":
+                    if item.get("comecou") and dados.get("refazer") in ("tudo", "roteiro"):
+                        dados["refazer"] = ""  # o que era para refazer já foi apagado quando começou
+                    dados["fila"] = True
+                    gerar(Pedido(**dados))
+                elif item.get("rota") == "vozes":
+                    criar_catalogo({**dados, "fila": True})
+                else:
+                    continue
+                feitos += 1
+            except HTTPException as e:
+                erros.append(f"{item.get('projeto') or 'vozes'}: {e.detail}")
+            except Exception as e:  # noqa: BLE001 - pedido salvo por uma versão antiga, por exemplo
+                erros.append(f"{item.get('projeto') or 'vozes'}: {e}")
+        return {**trabalho.resumo(), "retomados": feitos, "erros": erros}
+
+    @app.post("/api/interrompidos/descartar")
+    def descartar_interrompidos():
+        trabalho.interrompidos = []
+        trabalho._salvar()
         return trabalho.resumo()
 
     @app.post("/api/trabalho/parar")
@@ -988,6 +1150,17 @@ def criar_app() -> FastAPI:
         salvar_preferencias(op)
         return {"ok": True}
 
+    @app.post("/api/projetos/{nome}/ocultar")
+    def ocultar_projeto(nome: str, dados: Optional[dict] = None):
+        """Tira (ou põe de volta, com {"oculto": false}) o material da lista Recentes, sem apagar nada."""
+        p = pasta_projeto(nome)
+        marca = p / ".oculto"
+        if dados is not None and dados.get("oculto") is False:
+            marca.unlink(missing_ok=True)
+        else:
+            marca.write_text("", encoding="utf-8")
+        return {"ok": True}
+
     @app.delete("/api/projetos/{nome}")
     def apagar_projeto(nome: str):
         p = pasta_projeto(nome)
@@ -1050,12 +1223,17 @@ def criar_app() -> FastAPI:
 
     # ---- vozes
     @app.get("/api/vozes")
-    def vozes():
+    def vozes(idioma: str = ""):
         V = _modulo("vozes")
         if V is None:
             return {"disponivel": False, "vozes": []}
-        lista = V.catalogo()
+        from ..idiomas import codigo
         cfg = carregar()
+        cod = codigo(idioma or ler_preferencias().get("idioma") or cfg)
+        try:
+            lista = V.catalogo(cod)
+        except TypeError:  # módulo de vozes antigo
+            lista = V.catalogo()
         motor = None
         I = _modulo("instalacao")
         if I is not None:
@@ -1064,7 +1242,7 @@ def criar_app() -> FastAPI:
             except Exception as e:  # noqa: BLE001 - a página abre mesmo assim
                 motor = {"erro": str(e)}
         return {"disponivel": True, "vozes": [info_voz(v) for v in lista], "ativa": cfg.narracao.voz,
-                "motor": motor}
+                "motor": motor, "idioma": cod}
 
     def _exigir_motor(V):
         try:
@@ -1111,7 +1289,12 @@ def criar_app() -> FastAPI:
         _gpu_livre()
         _exigir_motor(V)
         with trava_amostra:
-            v = V.criar_por_descricao(nome, descricao, descricao=descricao[:120], cfg=carregar())
+            cfg = cfg_com_idioma()
+            from ..idiomas import PADRAO, codigo, sufixo
+            cod = codigo(cfg)
+            if cod != PADRAO and not nome.endswith(sufixo(cod)):
+                nome += sufixo(cod)  # a voz vale para o idioma em uso
+            v = V.criar_por_descricao(nome, descricao, descricao=descricao[:120], cfg=cfg, idioma=cod)
         return info_voz(v) if v is not None else {"nome": nome}
 
     @app.post("/api/vozes/clonar")
@@ -1134,7 +1317,7 @@ def criar_app() -> FastAPI:
 
             def clonar():
                 with trava_amostra:
-                    return V.clonar_gravacao(nome, arq, cfg=carregar())
+                    return V.clonar_gravacao(nome, arq, cfg=cfg_com_idioma())
             import anyio
             v = await anyio.to_thread.run_sync(clonar)
         return info_voz(v) if v is not None else {"nome": nome}
@@ -1155,7 +1338,7 @@ def criar_app() -> FastAPI:
         with trava_amostra:
             v = V.criar_por_descricao(v.nome, v.instrucao or v.descricao, v.descricao, v.genero, v.tags,
                                       cfg=carregar(), texto=V._texto_ref(v),
-                                      guardar_no_catalogo=False)
+                                      guardar_no_catalogo=False, idioma=getattr(v, "idioma", ""))
         return info_voz(v)
 
     @app.post("/api/vozes/criar-catalogo")
@@ -1166,6 +1349,8 @@ def criar_app() -> FastAPI:
         dados = dados or {}
         nomes = [str(x) for x in (dados.get("nomes") or []) if str(x).strip()] or None
         refazer = bool(dados.get("refazer"))
+        from ..idiomas import codigo
+        idioma = codigo(dados.get("idioma") or ler_preferencias().get("idioma") or carregar())
         V = _modulo("vozes")
         if V is None:
             raise HTTPException(501, "Banco de vozes não instalado")
@@ -1193,9 +1378,10 @@ def criar_app() -> FastAPI:
                     trabalho.detalhe = f"voz {m.group(1)} de {m.group(2)}"
                 trabalho.registrar(msg)
 
-            V.criar_do_catalogo(nomes=nomes, refazer=refazer, cfg=cfg, log=log)
+            V.criar_do_catalogo(nomes=nomes, refazer=refazer, cfg=cfg, log=log, idioma=idioma)
 
-        trabalho.iniciar("", "vozes", alvo)
+        trabalho.iniciar("", "vozes", alvo, fila=bool(dados.get("fila")), pedido={"rota": "vozes", "projeto": "", "tipo": "vozes",
+                                                     "dados": {"nomes": nomes, "refazer": refazer, "idioma": idioma}})
         return trabalho.resumo()
 
     @app.delete("/api/vozes/{nome}")

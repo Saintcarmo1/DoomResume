@@ -123,11 +123,15 @@ def criar_motor(cfg: Secao, log=print) -> MotorTTS:
         except Exception as e:  # noqa: BLE001 - torch/sox/onnxruntime quebrados também caem aqui
             problema = f"o Qwen3-TTS não abriu ({e.__class__.__name__}: {str(e)[:200]})"
         if problema is None and not any(v.nome == n.voz for v in vozes.listar()):
-            problema = f"a voz '{n.voz}' ainda não foi criada (página Vozes da interface)"
+            from ..idiomas import PADRAO, codigo, info
+            no_idioma = "" if codigo(cfg) == PADRAO else f" em {info(cfg)['nome']}"
+            problema = f"a voz '{n.voz}' ainda não foi criada{no_idioma} (página Vozes da interface)"
         if problema is None:
             from .qwen_tts import QwenTTS
             ref = vozes.referencia_com_emocao(vozes.obter(n.voz), n.get("emocao") or "", cfg, log=log)
             motor = QwenTTS(n.voz, n.qwen_modelo, n.dispositivo, float(n.qwen_temperatura), referencia=ref)
+            from ..idiomas import info
+            motor.lingua = info(cfg)["tts"]
             motor.velocidade_externa = float(n.velocidade)
             motor.log = log
             motor.assinatura = assinatura_cfg(cfg)
@@ -135,12 +139,12 @@ def criar_motor(cfg: Secao, log=print) -> MotorTTS:
         reserva = n.get("voz_reserva") or "pm_alex"
         log(f"AVISO: {problema}. Narrando com a voz reserva do Kokoro ({reserva}).")
         from .kokoro_tts import KokoroTTS
-        motor = KokoroTTS(reserva, n.velocidade, n.dispositivo)
+        motor = KokoroTTS(reserva, n.velocidade, n.dispositivo, n.get("kokoro_lang") or "p")
         motor.assinatura = assinatura_cfg(cfg, "kokoro", reserva)
         return motor
     if n.motor == "kokoro":
         from .kokoro_tts import KokoroTTS
-        motor = KokoroTTS(n.voz, n.velocidade, n.dispositivo)
+        motor = KokoroTTS(n.voz, n.velocidade, n.dispositivo, n.get("kokoro_lang") or "p")
     elif n.motor == "piper":
         from .piper_tts import PiperTTS
         motor = PiperTTS(n.piper_modelo, n.velocidade)

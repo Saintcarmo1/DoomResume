@@ -106,6 +106,12 @@ class Roteirista:
         self.cfg = r
         self.llm = Ollama(r.url, r.modelo, r.temperatura, r.contexto)
         self.sistema = _sistema(r.estilo)
+        from .idiomas import PADRAO, codigo, info
+        self.idioma = codigo(cfg)
+        if self.idioma != PADRAO:
+            self.sistema += (f"\n\nIDIOMA DO VÍDEO (obrigatório): escreva o título, TODAS as falas, os ganchos, os títulos "
+                             f"extras e o quiz em {info(self.idioma)['roteiro']}, com as gírias e o jeito de falar de quem é "
+                             f"de lá. Ignore o que estas instruções dizem sobre português: só o idioma muda, o resto vale.\n")
         personalidade = (r.get("personalidade") or "").strip()
         if personalidade:
             self.sistema += f"\n\nPersonalidade do narrador:\n{personalidade}\n"
@@ -236,7 +242,8 @@ class Roteirista:
         return Roteiro(numero=indice + 1, total=total, titulo=titulo, falas=falas, pontos=ep["pontos"],
                        formato="dialogo" if dialogo else "narrador", quiz=q,
                        ganchos=ganchos[:3] if len(ganchos) > 1 else [],
-                       titulos=titulos[:3] if len(titulos) > 1 else [])
+                       titulos=titulos[:3] if len(titulos) > 1 else [],
+                       idioma="" if self.idioma == "pt-BR" else self.idioma)
 
     def liberar(self) -> None:
         self.llm.liberar_vram()
@@ -270,8 +277,12 @@ def limpar_titulo(titulo: str) -> str:
 
 
 def salvar_json(caminho: Path, dados) -> None:
+    """Grava inteiro ou nada: se o app fechar no meio, o arquivo antigo (ou nenhum) fica, nunca um pela metade."""
+    import os
     caminho.parent.mkdir(parents=True, exist_ok=True)
-    caminho.write_text(json.dumps(dados, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp = caminho.with_name(caminho.name + ".tmp")
+    tmp.write_text(json.dumps(dados, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, caminho)
 
 
 def ler_json(caminho: Path):

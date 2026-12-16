@@ -467,3 +467,17 @@ label.btn.desligado { opacity: .45; pointer-events: none; }
 .voz-escolha { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: var(--fundo-2, rgba(127,127,127,.08)); cursor: pointer; }
 .voz-escolha input { margin-top: 3px; }
 .voz-escolha small { display: block; opacity: .7; margin-top: 2px; }
+
+/* Recentes: botão × aparece ao passar o mouse */
+.recente { position: relative; }
+.recente .nav { padding-right: 30px; }
+.tirar-recente { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px;
+  border: 0; border-radius: 6px; background: transparent; color: var(--mute, #888); font-size: 16px; line-height: 1;
+  cursor: pointer; opacity: 0; transition: opacity .15s; }
+.recente:hover .tirar-recente, .tirar-recente:focus-visible { opacity: 1; }
+.tirar-recente:hover { background: var(--line); color: inherit; }
+
+/* Trabalho interrompido (o app fechou no meio) */
+.faixa-interrompido { display: flex; align-items: center; gap: 10px; margin: 12px 24px 0; padding: 10px 14px;
+  border-radius: 12px; background: var(--accbg); color: var(--acc-forte); font-weight: 600; font-size: 14px; }
+.faixa-interrompido[hidden] { display: none; }
