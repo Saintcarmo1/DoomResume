@@ -1,7 +1,8 @@
 """Motores de narração (TTS). Todos geram áudio mono float32 numa taxa fixa.
 
-Para adicionar uma voz nova (ex.: XTTS clonando a sua voz, ou uma voz por personagem),
-crie uma classe com `taxa` e `falar(texto) -> np.ndarray` e registre em `criar_motor`.
+Motores: qwen (padrão, vozes do banco em vozes/), kokoro, piper, espeak (teste).
+Para adicionar outro motor, crie uma classe com `taxa` e `falar(texto) -> np.ndarray`
+e registre em `criar_motor`.
 """
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ from ..modelos import Roteiro
 
 class MotorTTS:
     taxa: int = 24000
+    velocidade_externa: float = 1.0  # >1 acelera depois de gerar (para motores sem controle de velocidade)
 
     def falar(self, texto: str) -> np.ndarray:  # pragma: no cover - interface
         raise NotImplementedError
@@ -26,6 +28,13 @@ class MotorTTS:
 
 def criar_motor(cfg: Secao) -> MotorTTS:
     n = cfg.narracao
+    if n.motor == "qwen":
+        from .. import vozes
+        from .qwen_tts import QwenTTS
+        ref = vozes.referencia_com_emocao(vozes.obter(n.voz), n.get("emocao") or "", cfg)
+        motor = QwenTTS(n.voz, n.qwen_modelo, n.dispositivo, float(n.qwen_temperatura), referencia=ref)
+        motor.velocidade_externa = float(n.velocidade)
+        return motor
     if n.motor == "kokoro":
         from .kokoro_tts import KokoroTTS
         return KokoroTTS(n.voz, n.velocidade, n.dispositivo)
@@ -51,11 +60,32 @@ def narrar_roteiro(motor: MotorTTS, roteiro: Roteiro, destino: Path, pausa: floa
         pedacos += [audio, silencio]
         t += pausa
     audio = np.concatenate(pedacos) if pedacos else np.zeros(1, dtype=np.float32)
+    v = float(getattr(motor, "velocidade_externa", 1.0) or 1.0)
+    if abs(v - 1.0) > 0.01:
+        audio = acelerar(audio, motor.taxa, v)
+        for fala in roteiro.falas:
+            fala.inicio /= v
+            fala.fim /= v
     pico = float(np.max(np.abs(audio))) or 1.0
     audio = audio / pico * 0.95
     destino.parent.mkdir(parents=True, exist_ok=True)
     sf.write(destino, audio, motor.taxa)
     return len(audio) / motor.taxa
+
+
+def acelerar(audio: np.ndarray, taxa: int, fator: float) -> np.ndarray:
+    """Muda a velocidade sem mudar o tom (filtro atempo do ffmpeg)."""
+    import subprocess
+    import tempfile
+
+    fator = min(max(fator, 0.5), 2.0)
+    with tempfile.TemporaryDirectory() as tmp:
+        ent, sai = Path(tmp) / "in.wav", Path(tmp) / "out.wav"
+        sf.write(ent, audio, taxa)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(ent), "-filter:a", f"atempo={fator:.3f}",
+                        "-ar", str(taxa), str(sai)], check=True)
+        out, _ = sf.read(sai, dtype="float32")
+    return out if out.ndim == 1 else out.mean(axis=1)
 
 
 def _aparar(audio: np.ndarray, taxa: int, limiar: float = 0.01) -> np.ndarray:

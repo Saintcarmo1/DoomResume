@@ -132,6 +132,16 @@ def casar(roteiro: Roteiro, reconhecidas: list[Palavra]) -> list[Palavra]:
     return res
 
 
+def transcrever(audio: Path, modelo: str = "small", dispositivo: str = "cpu") -> str:
+    """Transcreve um áudio curto (usado para registrar gravações no banco de vozes)."""
+    from faster_whisper import WhisperModel
+
+    tipo = "float16" if dispositivo == "cuda" else "int8"
+    m = WhisperModel(modelo, device=dispositivo, compute_type=tipo)
+    segmentos, _ = m.transcribe(carregar_16k(audio), language="pt")
+    return " ".join(s.text.strip() for s in segmentos).strip()
+
+
 def criar_alinhador(cfg: Secao):
     leg = cfg.legendas
     if leg.alinhamento == "whisper":

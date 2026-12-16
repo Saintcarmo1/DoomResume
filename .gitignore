@@ -11,3 +11,9 @@ modelos/
 # material de estudo do usuário
 *.pdf
 *.docx
+
+# banco de vozes e perfis gerados no seu PC (o catálogo vai no git)
+vozes/*
+!vozes/catalogo.yaml
+!vozes/LEIA.txt
+perfis/

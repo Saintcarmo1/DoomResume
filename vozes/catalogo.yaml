@@ -1,0 +1,115 @@
+# Catálogo de vozes criadas por descrição (Qwen3-TTS VoiceDesign).
+# Rode `python criar_vozes.py` para gerar todas as que ainda não existem em vozes/<nome>/.
+# Para inventar uma nova: python criar_vozes.py --nova nome "descrição da voz"
+# "instrucao" é o que o modelo lê (inglês costuma funcionar melhor); "descricao" é só para você.
+vozes:
+  - nome: narrador_animado
+    descricao: Narrador jovem e empolgado de TikTok, fala rápido e com energia
+    instrucao: Young Brazilian man around 25, native Brazilian Portuguese accent, energetic and hyped TikTok narrator, fast pace, bright tone, confident and playful.
+    genero: masculina
+    tags: [jovem, energia, narrador, tiktok]
+  - nome: narradora_animada
+    descricao: Narradora jovem, animada e carismática
+    instrucao: Young Brazilian woman around 24, native Brazilian Portuguese accent, cheerful and charismatic short-video narrator, fast and lively delivery, warm bright voice.
+    genero: feminina
+    tags: [jovem, energia, narradora, tiktok]
+  - nome: narrador_grave
+    descricao: Voz grave de trailer de cinema
+    instrucao: Brazilian man in his 40s, native Brazilian Portuguese accent, very deep and resonant bass voice, epic movie trailer announcer, slow dramatic pauses.
+    genero: masculina
+    tags: [grave, epico, trailer]
+  - nome: narradora_calma
+    descricao: Narradora calma e clara, estilo documentário
+    instrucao: Brazilian woman in her 30s, native Brazilian Portuguese accent, calm, clear and soothing documentary narrator, steady medium pace, gentle warm tone.
+    genero: feminina
+    tags: [calma, documentario, clara]
+  - nome: professor_maluco
+    descricao: Professor excêntrico que se empolga demais
+    instrucao: Brazilian man in his 50s, native Brazilian Portuguese accent, eccentric and over-excited university professor, voice cracks with enthusiasm, sudden loud emphasis, quirky and theatrical.
+    genero: masculina
+    tags: [professor, excentrico, engracado]
+  - nome: professora_brava
+    descricao: Professora rígida e impaciente
+    instrucao: Brazilian woman in her 50s, native Brazilian Portuguese accent, strict and impatient school teacher, firm crisp articulation, slightly irritated and authoritative.
+    genero: feminina
+    tags: [professora, rigida, autoritaria]
+  - nome: fofoqueira
+    descricao: Fofoqueira dramática contando um babado
+    instrucao: Brazilian woman around 35, native Brazilian Portuguese accent, dramatic gossip storyteller, conspiratorial half-whispers that burst into shocked exclamations, very expressive.
+    genero: feminina
+    tags: [fofoca, drama, storytime]
+  - nome: fofoqueiro
+    descricao: Fofoqueiro debochado
+    instrucao: Brazilian man around 30, native Brazilian Portuguese accent, sassy and mocking gossip storyteller, playful sarcasm, exaggerated reactions.
+    genero: masculina
+    tags: [fofoca, deboche, storytime]
+  - nome: adolescente
+    descricao: Adolescente sarcástico e meio entediado
+    instrucao: Brazilian teenage boy around 16, native Brazilian Portuguese accent, slightly nasal, sarcastic and bored but secretly interested, casual slang delivery.
+    genero: masculina
+    tags: [jovem, sarcastico, adolescente]
+  - nome: adolescente_menina
+    descricao: Adolescente animada e falante
+    instrucao: Brazilian teenage girl around 16, native Brazilian Portuguese accent, bubbly and chatty, quick excited delivery, lots of upward intonation.
+    genero: feminina
+    tags: [jovem, animada, adolescente]
+  - nome: vovo
+    descricao: Vovô contador de histórias
+    instrucao: Elderly Brazilian man around 75, native Brazilian Portuguese accent, warm and slightly raspy grandfather storyteller, slow and affectionate, gentle chuckles.
+    genero: masculina
+    tags: [idoso, historia, acolhedor]
+  - nome: vovo_carinhosa
+    descricao: Vovó carinhosa
+    instrucao: Elderly Brazilian woman around 75, native Brazilian Portuguese accent, sweet and caring grandmother, soft slightly shaky voice, patient and loving.
+    genero: feminina
+    tags: [idosa, carinhosa, acolhedora]
+  - nome: locutor_radio
+    descricao: Locutor de rádio antigo
+    instrucao: Brazilian man in his 40s, native Brazilian Portuguese accent, classic AM radio announcer, polished booming voice, rhythmic and upbeat.
+    genero: masculina
+    tags: [radio, locutor, retro]
+  - nome: locutor_futebol
+    descricao: Narrador de futebol gritando gol
+    instrucao: Brazilian man in his 40s, native Brazilian Portuguese accent, extremely excited football match commentator, very fast, rising intensity, shouting key moments.
+    genero: masculina
+    tags: [futebol, gritando, energia]
+  - nome: robo
+    descricao: Robô / IA de propósito
+    instrucao: Synthetic robotic AI assistant voice speaking Brazilian Portuguese, monotone, precise, slightly metallic, evenly spaced syllables.
+    genero: neutra
+    tags: [robo, ia, monotono]
+  - nome: crianca
+    descricao: Criança curiosa
+    instrucao: Brazilian child around 9 years old, native Brazilian Portuguese accent, curious and amazed, high-pitched, excited questions.
+    genero: neutra
+    tags: [crianca, curiosa]
+  - nome: documentario_natureza
+    descricao: Narrador de documentário de natureza
+    instrucao: Brazilian man in his 60s, native Brazilian Portuguese accent, wise nature documentary narrator, hushed reverent tone, measured pace.
+    genero: masculina
+    tags: [documentario, sabio, calmo]
+  - nome: influencer
+    descricao: Influencer de lifestyle
+    instrucao: Young Brazilian woman around 26, native Brazilian Portuguese accent, upbeat lifestyle influencer vlog voice, friendly, trendy, smiling while talking.
+    genero: feminina
+    tags: [influencer, jovem, animada]
+  - nome: gamer
+    descricao: Streamer gamer empolgado
+    instrucao: Young Brazilian man around 22, native Brazilian Portuguese accent, hyped video game streamer, casual and loud, quick reactions, laughing easily.
+    genero: masculina
+    tags: [gamer, streamer, energia]
+  - nome: sussurro
+    descricao: Sussurro ASMR
+    instrucao: Brazilian woman around 28, native Brazilian Portuguese accent, soft close-mic ASMR whisper, very calm and intimate, slow.
+    genero: feminina
+    tags: [asmr, sussurro, calma]
+  - nome: vilao
+    descricao: Vilão sinistro
+    instrucao: Brazilian man in his 40s, native Brazilian Portuguese accent, sinister cartoon villain, low menacing voice, slow and theatrical, occasional evil laugh.
+    genero: masculina
+    tags: [vilao, sombrio, teatral]
+  - nome: coach
+    descricao: Coach motivacional intenso
+    instrucao: Brazilian man in his 30s, native Brazilian Portuguese accent, intense motivational coach, loud, punchy short phrases, inspiring and over the top.
+    genero: masculina
+    tags: [coach, motivacional, intenso]
