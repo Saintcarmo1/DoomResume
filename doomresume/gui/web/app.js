@@ -133,7 +133,7 @@ function desenharOpcoes() {
   pilulas($("#modos"), [["serie", "Série de vídeos"], ["unico", "Vídeo único"]], op.modo, (v) => { op.modo = v; desenharOpcoes(); });
   $("#ouvir").hidden = !s.vozes.length;
   if (!s.vozes.length) {
-    $("#vozes").innerHTML = `<span class="dica alerta">Nenhuma voz criada ainda</span><button class="btn peq" data-ir="vozes">Criar vozes</button>`;
+    $("#vozes").innerHTML = `<span class="dica">Vozes novas ainda não criadas: usando a voz reserva (Kokoro)</span><button class="btn peq" data-ir="vozes">Criar vozes</button>`;
     $("#vozes").querySelector("[data-ir]").onclick = () => ir("vozes");
   } else if (s.vozes.length <= 4) {
     pilulas($("#vozes"), s.vozes.map((v) => [v.id, v.nome]), op.voz, (v) => { op.voz = v; desenharOpcoes(); });
