@@ -27,6 +27,7 @@ from .config import APP, RAIZ, RECURSOS
 
 REQUISITOS = APP / "requirements.txt"
 REGISTRO = RECURSOS / "instalacao.log"
+PENDENTE = RECURSOS / "instalar_bibliotecas.pendente"  # o Atualizar deixa; a janela de instalação apaga
 PACOTE_VOZ = "qwen_tts"
 _SEM_JANELA = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
 
@@ -235,10 +236,20 @@ def estado(cfg) -> dict:
 
 
 # ----------------------------------------------------------------------------- janela de instalação
-def abrir_janela_de_instalacao(esperar_pid: int | None = None, reabrir: bool = True) -> None:
+def marcar_pendente() -> None:
+    """Pede a instalação das bibliotecas na próxima vez que o DoomResume abrir/reabrir."""
+    PENDENTE.parent.mkdir(parents=True, exist_ok=True)
+    PENDENTE.write_text(time.strftime("%d/%m/%Y %H:%M:%S"), encoding="utf-8")
+
+
+def pendente() -> bool:
+    return PENDENTE.exists()
+
+
+def abrir_janela_de_instalacao(esperar_pid: int | None = None, reabrir: bool = True, motivo: str = "vozes") -> None:
     """Abre `python -m doomresume.instalacao` numa janela de console própria.
     Quem chama deve fechar o DoomResume logo depois (a janela espera ele fechar)."""
-    cmd = [python_com_console(), "-m", "doomresume.instalacao"]
+    cmd = [python_com_console(), "-m", "doomresume.instalacao", "--motivo", motivo]
     if esperar_pid:
         cmd += ["--esperar", str(esperar_pid)]
     if reabrir:
@@ -300,9 +311,11 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Instala o motor de vozes (Qwen3-TTS) do DoomResume.")
     ap.add_argument("--esperar", type=int, help="espera este processo (o DoomResume) fechar antes de instalar")
     ap.add_argument("--reabrir", action="store_true", help="abre o DoomResume de novo no fim")
+    ap.add_argument("--motivo", choices=["vozes", "atualizacao"], default="vozes")
     a = ap.parse_args(argv)
+    o_que = "o motor de vozes" if a.motivo == "vozes" else "as bibliotecas da versão nova"
     if sys.platform == "win32":
-        os.system("title DoomResume - instalando o motor de vozes")  # noqa: S605
+        os.system(f"title DoomResume - instalando {o_que}")  # noqa: S605
         try:
             sys.stdout.reconfigure(encoding="utf-8")
         except (AttributeError, ValueError):
@@ -317,7 +330,7 @@ def main(argv: list[str] | None = None) -> int:
         registro.flush()
 
     log(f"\n===== {time.strftime('%d/%m/%Y %H:%M:%S')} =====")
-    log("DoomResume - instalando o motor de vozes (Qwen3-TTS).")
+    log(f"DoomResume - instalando {o_que}" + (" (Qwen3-TTS)." if a.motivo == "vozes" else "."))
     log("Pode demorar alguns minutos. Não feche esta janela; o DoomResume abre de novo sozinho no fim.\n")
     if a.esperar:
         log("Esperando o DoomResume fechar...")
@@ -334,8 +347,12 @@ def main(argv: list[str] | None = None) -> int:
         log("\nConferindo se o motor abre...")
         ok, detalhe = conferir()
         log(detalhe)
+    # Sai da fila mesmo se falhar: senão o DoomResume abriria esta janela de novo sem parar.
+    # (Se faltar o motor de vozes, a página Vozes mostra o botão Instalar outra vez.)
+    PENDENTE.unlink(missing_ok=True)
     if ok:
-        log("\nPronto! Motor de vozes instalado. Agora, na página Vozes, clique em criar as vozes.")
+        log("\nPronto! " + ("Motor de vozes instalado. Agora, na página Vozes, clique em criar as vozes."
+                            if a.motivo == "vozes" else "Bibliotecas da versão nova instaladas."))
     else:
         log("\nNÃO DEU CERTO. O registro completo ficou em recursos/instalacao.log.")
         log("Mande um print desta janela ou esse arquivo para analisar.")

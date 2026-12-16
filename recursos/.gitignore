@@ -28,5 +28,6 @@ personalidades/*
 interface.json
 interface.log
 instalacao.log
+instalar_bibliotecas.pendente
 python.txt
 config.yaml

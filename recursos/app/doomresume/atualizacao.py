@@ -16,7 +16,6 @@ import re
 import shutil
 import subprocess
 import sys
-from pathlib import Path
 
 from . import __version__
 from .config import APP, RAIZ
@@ -110,24 +109,23 @@ def atualizar(log=print) -> dict:
     mudou = _git("diff", "--name-only", antes, depois).stdout.split("\n")
     bibliotecas = any(m.endswith("requirements.txt") for m in mudou)
     if bibliotecas:
-        log("A lista de bibliotecas mudou: instalando o que falta…")
-        from . import instalacao  # trava o torch com placa de vídeo: o pip trocaria por um que só usa a CPU
-        if not instalacao.instalar_requisitos(log, REQUISITOS):
-            return {"ok": False, "erro": "O código foi atualizado, mas a instalação das bibliotecas falhou. "
-                                         "Veja o registro em recursos/interface.log.", "reiniciar": True}
-    return {"ok": True, "reiniciar": True, "bibliotecas": bibliotecas, "versao": ultima.lstrip("v")}
-
-
-def _python() -> str:
-    """O python.exe (com console) ao lado do pythonw.exe que abriu a interface."""
-    exe = Path(sys.executable)
-    if exe.name.lower() == "pythonw.exe" and (exe.parent / "python.exe").exists():
-        return str(exe.parent / "python.exe")
-    return str(exe)
+        # O pip não roda aqui dentro: no Windows ele não consegue trocar arquivos que este programa
+        # aberto está usando. Ao reabrir, uma janela própria instala (com o torch da placa de vídeo
+        # travado, veja instalacao.py) e abre o DoomResume de novo.
+        from . import instalacao
+        instalacao.marcar_pendente()
+        log("A lista de bibliotecas mudou: elas serão instaladas ao reabrir o DoomResume.")
+    return {"ok": True, "reiniciar": True, "bibliotecas": bibliotecas, "instalar": bibliotecas,
+            "versao": ultima.lstrip("v")}
 
 
 def reiniciar() -> None:
-    """Abre o DoomResume de novo (com o código novo). Quem chama encerra este processo depois."""
+    """Abre o DoomResume de novo (com o código novo). Quem chama encerra este processo depois.
+    Se a versão nova pediu bibliotecas, abre antes a janela que instala (ela reabre o DoomResume)."""
+    from . import instalacao
+    if instalacao.pendente():
+        instalacao.abrir_janela_de_instalacao(esperar_pid=os.getpid(), reabrir=True, motivo="atualizacao")
+        return
     extra = {}
     if sys.platform == "win32":
         extra["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP

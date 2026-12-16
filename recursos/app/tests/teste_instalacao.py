@@ -138,6 +138,8 @@ def teste_janela_de_instalacao(tmp: Path) -> None:
     instalacao.conferir = lambda: (feito.append("conferir"), (True, "GPU: RTX 3060"))[1]
     instalacao.reabrir_doomresume = lambda: feito.append("reabrir")
     instalacao.REGISTRO = tmp / "instalacao.log"
+    pendente_original = instalacao.PENDENTE
+    instalacao.PENDENTE = tmp / "instalar_bibliotecas.pendente"
     try:
         import subprocess
         morto = subprocess.Popen([sys.executable, "-c", "pass"])
@@ -148,7 +150,22 @@ def teste_janela_de_instalacao(tmp: Path) -> None:
         assert time.time() - t0 < 15
         texto = instalacao.REGISTRO.read_text(encoding="utf-8")
         assert "Successfully installed qwen-tts" in texto and "Pronto!" in texto, texto
+
+        # Depois de uma atualização que pediu bibliotecas: sai da fila mesmo se der erro
+        # (senão o DoomResume abriria a janela de novo sem parar).
+        instalacao.marcar_pendente()
+        assert instalacao.pendente()
+        instalacao.conferir = lambda: (False, "ImportError: falso")
+        import builtins
+        input_original, builtins.input = builtins.input, lambda *_: ""
+        try:
+            assert instalacao.main(["--motivo", "atualizacao"]) == 1
+        finally:
+            builtins.input = input_original
+        assert not instalacao.pendente()
+        assert "as bibliotecas da versão nova" in instalacao.REGISTRO.read_text(encoding="utf-8")
     finally:
+        instalacao.PENDENTE = pendente_original
         (instalacao.instalar_requisitos, instalacao.conferir, instalacao.reabrir_doomresume,
          instalacao.REGISTRO) = orig
     print("OK janela de instalação")
