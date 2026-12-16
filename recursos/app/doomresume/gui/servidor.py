@@ -1110,6 +1110,25 @@ def criar_app() -> FastAPI:
         threading.Timer(1.5, lambda: os._exit(0)).start()  # fecha esta janela depois de abrir a nova
         return {"ok": True}
 
+    @app.post("/api/relatorio")
+    def relatorio(dados: Optional[dict] = None):
+        """Relatar um problema: junta registros, configurações e o Verificar o PC num .zip e mostra a pasta."""
+        from .. import relatorio as R
+        extra = {"trabalho.json": trabalho.resumo()}
+        try:
+            extra["verificar_o_pc.json"] = verificacao()
+        except Exception as e:  # noqa: BLE001
+            extra["verificar_o_pc.json"] = {"erro": str(e)}
+        trabalhos = pasta_saida() / ".trabalhos.json"
+        if trabalhos.exists():
+            try:
+                extra["trabalhos_interrompidos.json"] = json.loads(trabalhos.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                pass
+        arq = R.criar(pasta_saida() / "_relatorios", extra, str((dados or {}).get("descricao") or "")[:4000])
+        abrir_no_explorer(arq.parent)
+        return {"arquivo": str(arq), "nome": arq.name}
+
     @app.post("/api/abrir-link")
     def abrir_link(dados: dict):
         """Abre no navegador do sistema (a janela do app não sai do DoomResume). Só links do GitHub."""

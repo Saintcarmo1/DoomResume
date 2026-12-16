@@ -74,7 +74,7 @@ Var C_cpu
 !define MUI_WELCOMEPAGE_TEXT "O DoomResume transforma PDFs, slides e fotos do caderno em vídeos curtos de estudo, tudo no seu computador.$\r$\n$\r$\nO instalador vai por etapas:$\r$\n  1. a pasta do programa$\r$\n  2. o perfil da sua placa de vídeo (3 a 24 GB, ou personalizado)$\r$\n  3. o que instalar$\r$\n  4. a instalação: Python, Git, FFmpeg, Ollama, bibliotecas de IA e o modelo do perfil$\r$\n$\r$\nPrecisa de internet, uns 30 GB livres e Windows 10 ou 11. Não precisa de Administrador. Se o DoomResume estiver aberto, feche antes de continuar."
 !insertmacro MUI_PAGE_WELCOME
 
-!define MUI_LICENSEPAGE_TEXT_TOP "O DoomResume é livre para usar e compartilhar (licença MIT), mantendo o crédito ao autor."
+!define MUI_LICENSEPAGE_TEXT_TOP "Livre para usar e compartilhar (MIT), mantendo o crédito. Leia o aviso: você responde pelas músicas, gameplays e vozes que usar."
 !define MUI_LICENSEPAGE_BUTTON "Continuar"
 !define MUI_LICENSEPAGE_TEXT_BOTTOM "Criado por Caio · github.com/Saintcarmo1"
 !insertmacro MUI_PAGE_LICENSE "${FONTE}\arquivos\LICENSE"

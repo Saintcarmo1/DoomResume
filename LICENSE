@@ -27,6 +27,16 @@ O DoomResume foi criado por Caio (github.com/Saintcarmo1). Você pode usar, copi
 compartilhar e até vender, de graça, desde que mantenha este aviso de direitos autorais com o
 nome do autor. O programa vem sem garantia.
 
+AVISO DE RESPONSABILIDADE (DISCLAIMER)
+O DoomResume é só uma ferramenta: ele não inclui nem fornece gameplays, músicas, imagens, vozes
+ou materiais de terceiros. Quem usa o programa escolhe esses arquivos e é o único responsável por
+eles e pelos vídeos que gera e publica: direitos autorais e de imagem, licenças de músicas e jogos,
+clonagem de voz de outras pessoas (só com autorização) e regras de cada rede social. O autor não
+se responsabiliza por nenhum uso que viole direitos de terceiros ou a lei.
+
+The author is not responsible for third-party content (gameplay, music, images, voices or study
+material) that users add to the program or publish with it; users are solely responsible for it.
+
 Componentes de terceiros têm as próprias licenças: fontes Anton e Manrope (SIL Open Font
 License), modelos de IA baixados pelo programa (Gemma: termos de uso do Google; Qwen3-TTS e
 faster-whisper: Apache 2.0 e MIT), Ollama e FFmpeg. Gameplay, músicas e imagens que você
