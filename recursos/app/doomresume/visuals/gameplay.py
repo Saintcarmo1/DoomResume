@@ -45,5 +45,6 @@ class Gameplay(ProvedorFundo):
         if vol > 0:
             filtro += f";[{{0}}:a]volume={vol}[fundo_a]"
             audio = "fundo_a"
-        (pasta_ep / "fundo.txt").write_text(f"{video.name} a partir de {entrada[1]}s\n", encoding="utf-8")
+        trecho = f"a partir de {entrada[1]}s" if entrada[0] == "-ss" else "em loop desde o começo"
+        (pasta_ep / "fundo.txt").write_text(f"{video.name} {trecho}\n", encoding="utf-8")
         return Fundo(entradas=[entrada], filtro=filtro, audio=audio)

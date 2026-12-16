@@ -18,6 +18,7 @@ from ..modelos import Roteiro
 class MotorTTS:
     taxa: int = 24000
     velocidade_externa: float = 1.0  # >1 acelera depois de gerar (para motores sem controle de velocidade)
+    assinatura: str = ""  # qual voz realmente falou (muda -> a narração guardada é refeita)
 
     def falar(self, texto: str) -> np.ndarray:  # pragma: no cover - interface
         raise NotImplementedError
@@ -26,7 +27,44 @@ class MotorTTS:
         pass
 
 
-def criar_motor(cfg: Secao) -> MotorTTS:
+def assinatura_cfg(cfg: Secao, motor: str | None = None, voz: str | None = None) -> str:
+    """Resumo do que define o som da narração: se mudar, a narração guardada é refeita."""
+    n = cfg.narracao
+    motor = motor or n.motor
+    partes = [motor, str(voz or n.voz), f"{float(n.velocidade):.2f}"]
+    if motor == "qwen":
+        partes += [str(n.get("emocao") or ""), str(n.qwen_modelo), f"{float(n.qwen_temperatura):.2f}"]
+    return "|".join(partes)
+
+
+def qwen_pronto(cfg: Secao) -> bool:
+    """O Qwen3-TTS está instalado e a voz escolhida existe? (rápido: não importa o torch)"""
+    import importlib.util
+
+    from .. import vozes
+    try:
+        return (importlib.util.find_spec("qwen_tts") is not None
+                and any(v.nome == cfg.narracao.voz for v in vozes.listar()))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def precisa_renarrar(cfg: Secao, guardada: str | None) -> bool:
+    """A narração guardada foi feita com outra voz/velocidade/emoção do que a pedida agora?"""
+    if not guardada:  # narração de antes desta verificação existir: fica como está
+        return False
+    pedida = assinatura_cfg(cfg)
+    if guardada == pedida:
+        return False
+    # Foi feita com a voz reserva porque o Qwen3-TTS não estava pronto: só refaz quando ele ficar pronto
+    # (senão refaria com a mesma voz reserva toda vez).
+    if cfg.narracao.motor == "qwen" and guardada.startswith("kokoro|") and not qwen_pronto(cfg):
+        reserva = assinatura_cfg(cfg, "kokoro", cfg.narracao.get("voz_reserva") or "pm_alex")
+        return guardada != reserva
+    return True
+
+
+def criar_motor(cfg: Secao, log=print) -> MotorTTS:
     n = cfg.narracao
     if n.motor == "qwen":
         from .. import vozes
@@ -35,27 +73,37 @@ def criar_motor(cfg: Secao) -> MotorTTS:
             import qwen_tts  # noqa: F401
         except ImportError:
             problema = "o Qwen3-TTS ainda não está instalado"
+        except Exception as e:  # noqa: BLE001 - torch/sox/onnxruntime quebrados também caem aqui
+            problema = f"o Qwen3-TTS não abriu ({e.__class__.__name__}: {str(e)[:200]})"
         if problema is None and not any(v.nome == n.voz for v in vozes.listar()):
             problema = f"a voz '{n.voz}' ainda não foi criada (página Vozes da interface)"
         if problema is None:
             from .qwen_tts import QwenTTS
-            ref = vozes.referencia_com_emocao(vozes.obter(n.voz), n.get("emocao") or "", cfg)
+            ref = vozes.referencia_com_emocao(vozes.obter(n.voz), n.get("emocao") or "", cfg, log=log)
             motor = QwenTTS(n.voz, n.qwen_modelo, n.dispositivo, float(n.qwen_temperatura), referencia=ref)
             motor.velocidade_externa = float(n.velocidade)
+            motor.log = log
+            motor.assinatura = assinatura_cfg(cfg)
             return motor
-        print(f"  Aviso: {problema}. Usando a voz antiga (Kokoro) por enquanto.")
+        reserva = n.get("voz_reserva") or "pm_alex"
+        log(f"AVISO: {problema}. Narrando com a voz reserva do Kokoro ({reserva}).")
         from .kokoro_tts import KokoroTTS
-        return KokoroTTS(n.get("voz_reserva") or "pm_alex", n.velocidade, n.dispositivo)
+        motor = KokoroTTS(reserva, n.velocidade, n.dispositivo)
+        motor.assinatura = assinatura_cfg(cfg, "kokoro", reserva)
+        return motor
     if n.motor == "kokoro":
         from .kokoro_tts import KokoroTTS
-        return KokoroTTS(n.voz, n.velocidade, n.dispositivo)
-    if n.motor == "piper":
+        motor = KokoroTTS(n.voz, n.velocidade, n.dispositivo)
+    elif n.motor == "piper":
         from .piper_tts import PiperTTS
-        return PiperTTS(n.piper_modelo, n.velocidade)
-    if n.motor == "espeak":
+        motor = PiperTTS(n.piper_modelo, n.velocidade)
+    elif n.motor == "espeak":
         from .espeak_tts import EspeakTTS
-        return EspeakTTS(n.velocidade)
-    raise ValueError(f"Motor de narração desconhecido: {n.motor}")
+        motor = EspeakTTS(n.velocidade)
+    else:
+        raise ValueError(f"Motor de narração desconhecido: {n.motor}")
+    motor.assinatura = assinatura_cfg(cfg)
+    return motor
 
 
 def narrar_roteiro(motor: MotorTTS, roteiro: Roteiro, destino: Path, pausa: float) -> float:

@@ -46,6 +46,20 @@ def _para_taxa(audio: np.ndarray, de: int, para: int) -> np.ndarray:
     return np.interp(np.linspace(0, len(audio) - 1, n), np.arange(len(audio)), audio).astype(np.float32)
 
 
+def duracao_esperada(texto: str) -> float:
+    """Segundos que uma fala com esse texto costuma durar no Qwen3-TTS (antes da aceleração)."""
+    return max(0.8, len(texto.split()) / 2.6)
+
+
+def estranheza(segundos: float, esperado: float) -> float:
+    """0 = duração normal para o texto; quanto maior, mais suspeita (embalou ou cortou a frase)."""
+    if segundos > esperado * 2.2 + 2:
+        return segundos / (esperado * 2.2 + 2)
+    if segundos < esperado * 0.35:
+        return esperado * 0.35 / max(segundos, 0.05)
+    return 0.0
+
+
 def _liberar_gpu() -> None:
     try:
         import gc
@@ -72,12 +86,28 @@ class QwenTTS(MotorTTS):
         self.prompt = self.modelo.create_voice_clone_prompt(
             ref_audio=(audio, sr), ref_text=texto or None, x_vector_only_mode=not texto)
         self.temperatura = temperatura
+        self.log = print  # criar_motor troca pelo registro da tela
 
     def falar(self, texto: str) -> np.ndarray:
-        wavs, sr = self.modelo.generate_voice_clone(
-            text=texto, language=IDIOMA, voice_clone_prompt=self.prompt,
-            temperature=self.temperatura)
-        return _para_taxa(wavs[0], sr, self.taxa)
+        """Narra uma fala. O modelo às vezes "embala" (continua balbuciando até o limite, ~2 min de
+        lixo numa frase de 4 s) ou corta a frase no começo: aqui a duração é conferida com o tamanho
+        do texto e, se ficar fora do normal, a fala é gerada de novo (até 3 vezes, fica a melhor)."""
+        esperado = duracao_esperada(texto)
+        limite_tokens = int(12 * (esperado * 2.5 + 4))  # o modelo gera 12 "tokens" por segundo de áudio
+        melhor, nota_melhor = None, None
+        for tentativa in range(3):
+            wavs, sr = self.modelo.generate_voice_clone(
+                text=texto, language=IDIOMA, voice_clone_prompt=self.prompt,
+                temperature=self.temperatura, max_new_tokens=limite_tokens)
+            audio = _para_taxa(wavs[0], sr, self.taxa)
+            nota = estranheza(len(audio) / self.taxa, esperado)
+            if melhor is None or nota < nota_melhor:
+                melhor, nota_melhor = audio, nota
+            if nota == 0:
+                break
+            self.log(f"  fala com duração estranha ({len(audio) / self.taxa:.1f}s, esperado ~{esperado:.1f}s), "
+                     f"gerando de novo: {texto[:60]}")
+        return melhor
 
     def liberar(self) -> None:
         del self.modelo

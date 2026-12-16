@@ -28,7 +28,7 @@ from pydantic import BaseModel
 
 from ..config import APP, RECURSOS, caminho, carregar as _carregar
 from ..modelos import Roteiro
-from ..pipeline import Pipeline, slug
+from ..pipeline import Pipeline, invalidar_episodio, slug
 
 WEB = Path(__file__).resolve().parent / "web"
 PREFERENCIAS = RECURSOS / "interface.json"  # últimas escolhas feitas na tela (fica fora do git)
@@ -61,6 +61,7 @@ class Opcoes(BaseModel):
     musica: Optional[bool] = None
     perfil: Optional[str] = None        # id do perfil de personalidade ("" = nenhum)
     instrucoes: Optional[str] = None    # pedidos livres para o roteiro
+    voz_explicita: Optional[bool] = None  # True: esta voz vale mesmo se a personalidade tiver outra
 
 
 def ler_preferencias() -> dict:
@@ -72,7 +73,7 @@ def ler_preferencias() -> dict:
 
 def salvar_preferencias(op: Opcoes) -> None:
     atual = ler_preferencias()
-    atual.update({k: v for k, v in op.model_dump().items() if v is not None})
+    atual.update({k: v for k, v in op.model_dump().items() if v is not None and k != "voz_explicita"})
     PREFERENCIAS.write_text(json.dumps(atual, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
@@ -89,6 +90,8 @@ def montar_config(op: Opcoes):
         extra["roteiro"]["episodios"] = op.episodios
     if op.voz:
         extra["narracao"]["voz"] = op.voz
+        if op.voz_explicita:
+            extra["narracao"]["_voz_explicita"] = True
     if op.velocidade:
         extra["narracao"]["velocidade"] = float(op.velocidade)
     if op.musica is not None:
@@ -302,15 +305,6 @@ def ep_da_pasta(p: Path, n: int) -> Path:
     return p / f"ep{n:02d}"
 
 
-def invalidar_episodio(p: Path, n: int) -> None:
-    """Roteiro mudou: a narração, as legendas e o vídeo desse episódio precisam ser refeitos."""
-    ep = ep_da_pasta(p, n)
-    for nome in ("roteiro_tempos.json", "narracao.wav", "palavras.json", "legendas.ass"):
-        (ep / nome).unlink(missing_ok=True)
-    for v in (p / "videos").glob(f"{n:02d} - *.mp4"):
-        v.unlink(missing_ok=True)
-
-
 def apagar_videos(p: Path, so: set[int] | None) -> None:
     for v in (p / "videos").glob("*.mp4"):
         try:
@@ -470,7 +464,7 @@ def criar_app() -> FastAPI:
             "motor_voz": cfg.narracao.motor, "gpu": info_gpu(),
             "gameplay": contar(caminho(cfg.fundo.pasta), EXT_VIDEO),
             "musicas": contar(caminho(cfg.musica.pasta), EXT_AUDIO),
-            "imagens": contar(caminho(cfg.imagens.pasta), {".png", ".jpg", ".jpeg", ".webp", ".gif"}),
+            "imagens": contar(caminho(cfg.imagens.pasta), {".png", ".jpg", ".jpeg", ".webp"}),
             "padrao": padrao, "pasta_saida": str(pasta_saida()),
         }
 
@@ -494,7 +488,11 @@ def criar_app() -> FastAPI:
         pasta = pasta_saida() / slug(Path(nome).stem)
         pasta.mkdir(parents=True, exist_ok=True)
         antigo = material_do_projeto(pasta)
-        if antigo and antigo.name != nome:
+        if antigo and (antigo.name != nome or antigo.read_bytes() != dados):
+            # Material novo ou atualizado: o texto extraído e os tópicos do antigo não valem mais
+            # (os roteiros ficam, para você decidir se reescreve).
+            for velho in ("texto.txt", "topicos.json"):
+                (pasta / velho).unlink(missing_ok=True)
             antigo.unlink()
         (pasta / nome).write_bytes(dados)
         info = info_projeto(pasta)
@@ -553,9 +551,12 @@ def criar_app() -> FastAPI:
         mat = material_do_projeto(p)
         if mat is None:
             raise HTTPException(400, "Esse projeto não tem o arquivo do material.")
-        salvar_preferencias(ped.opcoes)
-        cfg = montar_config(ped.opcoes)
+        if trava_amostra.locked():
+            raise HTTPException(409, "Espere a amostra de voz terminar: a placa de vídeo está ocupada.")
         so = set(ped.episodios) if ped.episodios else None
+        if not so:  # trocar a voz de um vídeo só não muda a voz padrão
+            salvar_preferencias(ped.opcoes)
+        cfg = montar_config(ped.opcoes)
         refazer = ped.refazer if ped.refazer in ("tudo", "roteiro", "narracao", "video") else ""
         # Refazer só alguns episódios: apaga o que precisa sair de novo e deixa o pipeline refazer.
         if so and refazer == "narracao":
@@ -660,23 +661,40 @@ def criar_app() -> FastAPI:
         if not arq.exists():
             if trabalho.estado == "rodando":
                 raise HTTPException(409, "Espere o trabalho atual terminar para ouvir uma voz nova.")
-            V = _modulo("vozes")
-            if cfg.narracao.motor == "qwen" and V is not None:
-                _exigir_motor(V)
-                with trava_amostra:
-                    return FileResponse(V.amostra(a.voz, texto, a.emocao or None, cfg=cfg), media_type="audio/wav")
-            with trava_amostra:
+            if not trava_amostra.acquire(blocking=False):
+                raise HTTPException(409, "Já tem uma amostra sendo gerada. Espere ela tocar.")
+            try:
                 import soundfile as sf
 
-                from ..tts import criar_motor
-                motor = criar_motor(cfg)
-                try:
-                    audio = motor.falar(texto)
-                finally:
-                    motor.liberar()
+                from ..tts import acelerar, criar_motor
+                V = _modulo("vozes")
+                if cfg.narracao.motor == "qwen" and V is not None:
+                    _exigir_motor(V)
+                    # O banco guarda a voz na velocidade natural; aqui ela sai na velocidade do vídeo.
+                    audio, taxa = sf.read(V.amostra(a.voz, texto, a.emocao or None, cfg=cfg), dtype="float32")
+                    if abs(float(a.velocidade) - 1.0) > 0.01:
+                        audio = acelerar(audio, taxa, float(a.velocidade))
+                else:
+                    motor = criar_motor(cfg)
+                    try:
+                        audio, taxa = motor.falar(texto), motor.taxa
+                    finally:
+                        motor.liberar()
                 pasta.mkdir(parents=True, exist_ok=True)
-                sf.write(arq, audio, motor.taxa)
+                sf.write(arq, audio, taxa)
+            except HTTPException:
+                raise
+            except Exception as e:  # noqa: BLE001 - a mensagem vai para a tela em vez de "Erro 500"
+                raise HTTPException(500, f"Não deu para gerar a amostra: {str(e) or e.__class__.__name__}") from e
+            finally:
+                trava_amostra.release()
         return FileResponse(arq, media_type="audio/wav")
+
+    @app.post("/api/preferencias")
+    def preferencias(op: Opcoes):
+        """Guarda escolhas feitas fora da tela Novo (ex. "Usar" uma voz na página Vozes)."""
+        salvar_preferencias(op)
+        return {"ok": True}
 
     @app.delete("/api/projetos/{nome}")
     def apagar_projeto(nome: str):
@@ -855,6 +873,8 @@ def criar_app() -> FastAPI:
         if V is None:
             raise HTTPException(501, "Banco de vozes não instalado")
         _exigir_motor(V)
+        if trava_amostra.locked():
+            raise HTTPException(409, "Espere a amostra de voz terminar: a placa de vídeo está ocupada.")
         from .. import instalacao
 
         def alvo():
