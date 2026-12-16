@@ -6,7 +6,7 @@
 
 <p align="center">
   Transforma material de estudo em vídeos curtos no estilo doomscrolling.<br>
-  <b>Versão 0.9.0</b> · 100% local · Windows + placa NVIDIA
+  <b>Versão 1.0.0</b> · 100% local · Windows + placa NVIDIA
 </p>
 
 ---
@@ -57,19 +57,19 @@ O passo a passo manual, com os comandos, continua em **[recursos/docs/INSTALACAO
 6. Em **Roteiros**, revise o texto e as imagens e clique em **Gerar vídeos**.
 7. Assista em **Vídeos**. Os arquivos ficam em `saida\<nome do material>\videos\`.
 
-Para gerar sem revisar, use **⚡ Gerar rápido** na tela Novo material.
+Para gerar sem revisar, use **⚡ Gerar rápido** na tela Novo material. Na primeira vez um **tutorial rápido** mostra cada parte da tela; ele fica no pé da barra lateral para ver de novo.
 
 **Vários materiais de uma vez:** arraste vários arquivos (ou escolha vários) na tela Novo material. Cada um entra na fila com as opções da tela e é gerado um depois do outro. Qualquer pedido feito enquanto algo está rodando também entra na fila. Quando cada um termina, aparece um aviso do Windows (dá para desligar com `avisos: notificacao: false` no `config.yaml`).
 
-> Uma apostila de uns 35 mil caracteres leva cerca de 10 minutos para virar roteiro com o Qwen3 14B. A narração e a montagem levam segundos por vídeo.
+> Uma apostila de uns 35 mil caracteres leva cerca de 10 minutos para virar roteiro com o Gemma 4 12B. A narração e a montagem levam segundos por vídeo.
 
 ## As telas
 
 | Tela | Para que serve |
 |---|---|
-| **Novo material** | Arrastar o material, escolher um dos **Favoritos** e gerar. Em **Opções avançadas** (fechadas por padrão, com um resumo do que está valendo) ficam o modelo de IA, o formato (série ou vídeo único), a quantidade de vídeos, a voz, a personalidade, a velocidade da fala, o gameplay, a música e as instruções livres para o roteiro. **Idioma e sotaque**: português do Brasil ou de Portugal, espanhol (América Latina ou Espanha), inglês (EUA ou Reino Unido), francês ou italiano; muda o roteiro, as legendas, o quiz e as vozes. **Quem fala**: um narrador ou **diálogo** (professor que explica e aluno confuso que pergunta, cada um com sua voz e cor de legenda). **Quiz no fim do vídeo**: pergunta com 3 opções, contagem 3-2-1 e a resposta. O material pode ser PDF, Word, **PowerPoint** (com as anotações), TXT/MD, **fotos do caderno** (arraste várias: viram um material só, lido pela IA de visão) ou o **link de uma página** (Wikipédia, artigo...). |
+| **Novo material** | Arrastar o material, escolher um dos **Favoritos** e gerar. Em **Opções avançadas** (fechadas por padrão, com um resumo do que está valendo) ficam o modelo de IA, o formato (série ou vídeo único), a quantidade de vídeos, a voz, a personalidade, a velocidade da fala, o gameplay, a música e as instruções livres para o roteiro. **Idioma e sotaque**: português do Brasil ou de Portugal, espanhol (América Latina ou Espanha), inglês (EUA ou Reino Unido), francês ou italiano; muda o roteiro, as legendas, o quiz e as vozes. **Quem fala**: um narrador ou **diálogo** (professor que explica e aluno confuso que pergunta, cada um com sua voz e cor de legenda). **Uso do PC enquanto gera**: Leve (dá para usar o PC normalmente, mais lento), Equilibrado (padrão) ou Máximo (mais rápido, o PC fica pesado); o DoomResume roda com prioridade menor, deixa núcleos livres e libera a placa de vídeo antes de carregar cada modelo. **Quiz no fim do vídeo**: pergunta com 3 opções, contagem 3-2-1 e a resposta. O material pode ser PDF, Word, **PowerPoint** (com as anotações), TXT/MD, **fotos do caderno** (arraste várias: viram um material só, lido pela IA de visão) ou o **link de uma página** (Wikipédia, artigo...). |
 | **Roteiros** | Aba **Texto**: escolher entre **3 títulos e 3 ganchos** de abertura sugeridos, editar as falas, trocar quem fala (PROF/ALUNO) no diálogo, editar o quiz, **Conferir com o material** (marca em amarelo palavras e números que não aparecem no material, para achar o que a IA inventou), mudar a ordem (arrastando ou com Alt + setas) e ouvir uma fala. Aba **Imagens**: escolher a imagem de cada fala, com miniatura, aviso de imagem faltando, sugestões e envio na hora. Tudo é salvo sozinho, e só o que mudou é narrado de novo. |
-| **Gerando** | Etapas, tempo e registro ao vivo, com botão de parar. Se o DoomResume fechar no meio (ou o PC desligar), na próxima vez aparece **Continuar de onde parou**: o que já estava pronto é aproveitado. Os erros aparecem explicados, com o que fazer. Embaixo, a **fila** (tirar um item ou **Parar tudo**) e os trabalhos terminados, com atalho para ver o resultado. |
+| **Gerando** | Etapas, tempo e registro ao vivo, com botão de parar. Se o DoomResume fechar no meio (ou o PC desligar), na próxima vez aparece **Continuar de onde parou**: o que já estava pronto é aproveitado. Os erros aparecem explicados, com o que fazer. Embaixo, a **fila** (tirar um item, **Pausar a fila** para liberar o PC depois do atual, ou **Parar tudo**) e os trabalhos terminados, com atalho para ver o resultado. |
 | **Vídeos** | Assistir no formato de celular, trocar o gameplay ou a voz de uma parte só e abrir a pasta. **Refazer um pedaço** narra de novo só as falas que saíram estranhas (com a mesma voz). **Postar…** mostra a legenda do post com hashtags (editável, fica salva) e exporta vídeo, legenda e capa para `saida\<material>\postar\`. |
 | **Personalidades** | Perfis prontos (tsundere, vovô rabugento...) e os seus, montados com traços, emoção, intensidade, ritmo, gírias, humor e bordão. A personalidade muda o jeito de escrever e de falar, nunca o conteúdo. |
 | **Vozes** | Mostra as vozes do idioma escolhido em Novo material (cada idioma tem as suas, com o sotaque de lá). Preparar o motor de vozes, ouvir o banco de vozes, criar ou atualizar **só as vozes que você escolher** (ou uma só, pelo botão da própria voz), criar uma voz pela descrição ou clonar de uma gravação de 10 a 30 s (só de quem autorizou). |
@@ -115,12 +115,20 @@ Não edite esse arquivo, porque ele é substituído nas atualizações. Para mud
 
 ```yaml
 roteiro:
-  modelo: qwen3:8b        # mais rápido, um pouco pior
+  modelo: qwen3.5:9b      # alternativa mais leve
 legendas:
   cor_destaque: "#00FF88"
 ```
 
 As últimas escolhas feitas nas telas ficam em `recursos\interface.json`.
+
+### Modelos usados na 1.0
+
+Escolhidos para uma RTX 3060 de 12 GB, tudo local:
+
+- **Roteiros e fotos:** Gemma 4 12B no Ollama (`gemma4:12b`, ~8 GB). Lê imagens e escreve bem em português e em outros idiomas. Alternativas: `qwen3.5:9b` (mais leve) e `qwen3:14b`. Quem usava o `qwen3:14b` só porque era o padrão passa para o Gemma 4 na primeira abertura da 1.0.
+- **Vozes:** Qwen3-TTS 1.7B (VoiceDesign + Base), com o Kokoro de reserva.
+- **Legendas:** faster-whisper `large-v3-turbo` na CPU, mais preciso em português que o `small`.
 
 ## Atualizações
 
@@ -140,7 +148,7 @@ O DoomResume procura versão nova ao abrir e a cada 30 minutos. Para procurar na
 | A voz saiu robótica | O motor de vozes ainda não está pronto e ele usou a voz reserva (Kokoro). Termine os passos da página Vozes. |
 | A voz saiu com sotaque de Portugal | Vozes criadas antes da 0.7.1 aparecem com a etiqueta **SOTAQUE ANTIGO** na página Vozes. Clique em **Atualizar esta voz** na voz que você usa, ou em **Criar ou atualizar** no topo para escolher quais. Se ainda puxar para Portugal, clone uma gravação sua de 20 s falando com o seu sotaque. |
 | Saíram vídeos demais para um material pequeno | No automático é no máximo 1 vídeo a cada 5 mil caracteres (`roteiro.caracteres_por_video` no `config.yaml`). Para um número fixo, escolha a quantidade nas Opções avançadas. |
-| Fotos do caderno não são lidas | Elas usam um modelo de visão no Ollama. Rode `ollama pull qwen3-vl:8b` (o Verificar o PC avisa). Para usar outro, mude `roteiro.modelo_visao` no `config.yaml`. |
+| Fotos do caderno não são lidas | Elas usam o mesmo Gemma 4 12B dos roteiros (`ollama pull gemma4:12b`; o Verificar o PC avisa). Para usar outro, mude `roteiro.modelo_visao` no `config.yaml`. |
 | O roteiro falou algo que não está no material | Em Roteiros, clique em **Conferir com o material** e corrija as falas marcadas. É uma checagem por palavras: comparações e piadas também aparecem, confira com calma. |
 | Só funciona abrindo como Administrador | Alguma pasta foi criada rodando como Administrador. Clique em **Verificar o PC > Consertar** (o Windows pede confirmação uma vez) e abra normalmente daí em diante. |
 | Vozes em outro idioma saem com sotaque errado | Cada idioma tem as próprias vozes: na página Vozes (com o idioma escolhido em Novo material) clique em **Criar ou atualizar**. Até lá o vídeo usa a voz reserva do Kokoro daquele idioma. |
@@ -175,11 +183,11 @@ python recursos\app\perfis.py --ver tsundere
 | Etapa | Ferramenta local | Fica salvo em `saida\<material>\` |
 |---|---|---|
 | 1. Ler o material | PyMuPDF | `texto.txt` |
-| 2. Resumir em tópicos | Ollama + Qwen3 14B | `topicos.json` |
-| 3. Planejar a série cobrindo tudo | Ollama + Qwen3 14B | `plano.json` |
-| 4. Escrever os roteiros | Ollama + Qwen3 14B | `roteiros\ep01.json`... |
+| 2. Resumir em tópicos | Ollama + Gemma 4 12B | `topicos.json` |
+| 3. Planejar a série cobrindo tudo | Ollama + Gemma 4 12B | `plano.json` |
+| 4. Escrever os roteiros | Ollama + Gemma 4 12B | `roteiros\ep01.json`... |
 | 5. Narrar | Qwen3-TTS 1.7B (Kokoro de reserva) | `ep01\narracao.wav` |
-| 6. Sincronizar as legendas | faster-whisper | `ep01\palavras.json`, `legendas.ass` |
+| 6. Sincronizar as legendas | faster-whisper large-v3-turbo | `ep01\palavras.json`, `legendas.ass` |
 | 7. Montar em 1080x1920 | FFmpeg (NVENC) | `videos\01 - Titulo.mp4` |
 
 Cada etapa é pulada se o resultado já existir, então editar um roteiro refaz só a narração e a montagem dele. O modelo de texto sai da placa de vídeo antes da narração, e assim tudo cabe em 12 GB.
@@ -199,6 +207,7 @@ recursos\app\
 │   ├── checagem.py        confere as falas contra o material (palavras inventadas)
 │   ├── idiomas.py         idiomas e sotaques: roteiro, Whisper, quiz, vozes e Kokoro de cada um
 │   ├── erros.py           erros técnicos viram mensagens claras; permissões das pastas
+│   ├── desempenho.py      prioridade, núcleos e VRAM: gerar sem travar o PC
 │   ├── roteirista.py      resumo → plano da série → roteiros
 │   ├── favoritos.py       estilos de roteiro e os 3 favoritos
 │   ├── biblioteca.py      gameplay, músicas e imagens: ligados/desligados, miniaturas, duração
@@ -235,6 +244,7 @@ python recursos\app\tests\teste_etapa2.py          # favoritos, Roteiros, Verifi
 python recursos\app\tests\teste_sotaque_episodios.py # sotaque brasileiro e número de vídeos no automático
 python recursos\app\tests\teste_etapa3.py          # diálogo, quiz, ganchos/títulos, checagem, PowerPoint, fotos, link, vozes escolhidas
 python recursos\app\tests\teste_09.py              # idioma, erros claros, retomar interrompidos, Recentes, permissões
+python recursos\app\tests\teste_10.py              # teste decisivo: fila PDF + PowerPoint + fotos, fecha no meio e continua
 ```
 
 ### Publicar uma versão

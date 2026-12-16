@@ -150,6 +150,8 @@ async function abrirProjeto(nome) {
   await carregarProjetos();
   mostrarArquivo();
   if (!S.info) return ir("novo");
+  const pronto = (S.info.lista || []).find((e) => e.video);  // abre no primeiro vídeo que já existe
+  if (pronto && !(S.info.lista || []).some((e) => e.numero === S.vid && e.video)) S.vid = pronto.numero;
   ir(S.info.videos ? "videos" : S.info.roteiros ? "roteiros" : "novo");
 }
 
@@ -193,6 +195,10 @@ function desenharOpcoes() {
   $("#voz-b").innerHTML = vozesIdioma.length
     ? vozesIdioma.map((v) => `<option value="${esc(v.id)}" ${v.id === op.voz_dialogo ? "selected" : ""}>${esc(v.nome)}</option>`).join("")
     : `<option value="">Voz reserva (Kokoro)</option>`;
+  op.desempenho = ["leve", "equilibrado", "maximo"].includes(op.desempenho) ? op.desempenho : "equilibrado";
+  pilulas($("#desempenhos"), [["leve", "Leve"], ["equilibrado", "Equilibrado"], ["maximo", "Máximo"]], op.desempenho, (v) => { op.desempenho = v; desenharOpcoes(); });
+  const dicasDes = { leve: "Dá para usar o PC normalmente enquanto gera (fica mais lento).", equilibrado: "Gera rápido e deixa o PC respondendo.", maximo: "O mais rápido: o PC fica pesado enquanto gera." };
+  $("#desempenhos").querySelectorAll("button").forEach((b) => (b.title = dicasDes[b.dataset.v]));
   op.quiz = op.quiz !== false;
   $("#quiz").classList.toggle("on", op.quiz);
   $("#quiz").setAttribute("aria-checked", String(op.quiz));
@@ -1173,8 +1179,11 @@ function desenharFila() {
   const fila = (t && t.fila) || [], feitos = ((t && t.historico) || []).filter((h) => h.tipo !== "vozes").slice(0, 8);
   caixa.hidden = !fila.length && !feitos.length;
   $("#parar-tudo").hidden = !(t && t.estado === "rodando" && fila.length);
+  $("#pausar-fila").hidden = !fila.length;
+  $("#pausar-fila").textContent = t && t.pausada ? "Continuar a fila" : "Pausar a fila";
+  $("#pausar-fila").classList.toggle("pri", !!(t && t.pausada));
   $("#fila-titulo").hidden = !fila.length;
-  $("#fila-titulo").textContent = `NA FILA · ${fila.length}`;
+  $("#fila-titulo").textContent = `NA FILA · ${fila.length}` + (t && t.pausada ? " · PAUSADA" : "");
   $("#fila-itens").innerHTML = fila.map((f, i) => `<div class="fila-item"><span class="pos">${i + 1}</span>
     <span class="nome">${esc(tituloDoProjeto(f.projeto))}</span><span class="dica">${NOME_TIPO[f.tipo] || ""}</span>
     <button class="btn peq" data-tirar="${f.id}" title="Tirar da fila">Tirar</button></div>`).join("");
@@ -1205,7 +1214,7 @@ function desenharTrabalho() {
     $("#prog-titulo").textContent = "Nada rodando agora";
     $("#prog-tempo").textContent = "";
     $("#etapas").innerHTML = `<div class="dica">Quando você mandar escrever roteiros ou gerar vídeos, o andamento aparece aqui.</div>`;
-    $("#linhas").innerHTML = "";
+    $("#linhas").innerHTML = `<div class="dica" style="opacity: .6">O registro de cada passo aparece aqui enquanto gera.</div>`;
     $("#parar").hidden = $("#depois").hidden = true;
     $("#barra div").style.width = "0%";
     return;
@@ -1269,7 +1278,8 @@ function desenharVideos() {
       cel.innerHTML = `<video controls playsinline data-src="${ep.video}" src="${ep.video}?t=${Date.now()}"></video>`;
     }
   } else {
-    cel.innerHTML = `<div class="sem">${ep ? "Esse vídeo ainda não foi gerado" : "Nenhum vídeo pronto ainda"}</div>`;
+    cel.innerHTML = `<div class="sem">${ep ? `Esse vídeo ainda não foi gerado<button class="btn pri peq" id="gerar-este" style="margin-top: 12px">Gerar a parte ${ep.numero}</button>` : "Nenhum vídeo pronto ainda"}</div>`;
+    if ($("#gerar-este")) $("#gerar-este").onclick = () => gerar({ episodios: [ep.numero] });
   }
   const temVideo = !!(ep && ep.video);
   $("#outro-gameplay").disabled = $("#trocar-voz").disabled = !temVideo;
@@ -1420,6 +1430,10 @@ function ligar() {
     if (confirm("Isso joga fora todos os roteiros deste material, inclusive suas edições, e escreve de novo. Continuar?")) gerar({ soRoteiro: true, refazer: "roteiro" });
   };
 
+  $("#pausar-fila").onclick = async () => {
+    try { S.trabalho = await enviarJSON("/api/fila/pausar", "POST", { pausada: !(S.trabalho && S.trabalho.pausada) }); desenharTrabalho(); }
+    catch (e) { aviso(e.message, true); }
+  };
   $("#parar-tudo").onclick = () => {
     if (!confirm("Parar o trabalho atual e tirar tudo da fila?")) return;
     enviarJSON("/api/trabalho/parar", "POST", { tudo: true }).then(() => { aviso("Fila esvaziada. Parando no próximo passo…"); acompanhar(); });
@@ -1435,6 +1449,7 @@ function ligar() {
 
 async function iniciar() {
   ligar();
+  ligarTour();
   await carregarSistema(true);
   if (S.sistema) { await carregarPersonalidades(); await carregarFavoritos(); }
   if (!S.sistema) {
@@ -1448,8 +1463,71 @@ async function iniciar() {
   acompanhar();
   setInterval(carregarSistema, 15000);
   verificarAtualizacao();
-  verificarPC(true);
+  await verificarPC(true);
+  // primeira vez: o tutorial abre depois que o Verificar o PC fecha (ou na hora, se ele não abriu)
+  if (!localStorage.getItem("tutorialVisto")) {
+    const dlg = $("#dlg-verificar");
+    if (dlg.open) dlg.addEventListener("close", () => setTimeout(abrirTour, 300), { once: true });
+    else abrirTour();
+  }
   setInterval(verificarAtualizacao, 30 * 60 * 1000);
+}
+
+// ------------------------------------------------------------------ tutorial
+// Um passeio curto pelas telas, na primeira vez (depois do Verificar o PC) e pelo "Tutorial rápido".
+const TOUR = [
+  { alvo: "#soltar", tela: "novo", titulo: "1. Mande o material", texto: "Arraste aqui um PDF, Word, PowerPoint, TXT ou fotos do caderno. Ou cole o link de uma página logo abaixo. Vários arquivos de uma vez entram na fila." },
+  { alvo: "#favoritos", tela: "novo", titulo: "2. Escolha o jeito do vídeo", texto: "Cada favorito guarda estilo do roteiro, personalidade, voz e velocidade. Clique em um para usar, ou no lápis para editar." },
+  { alvo: "#avancadas", tela: "novo", titulo: "3. Ajuste se quiser", texto: "Em Opções avançadas: idioma e sotaque, diálogo entre professor e aluno, quiz no fim, quantidade de vídeos, voz e quanto o PC fica livre enquanto gera." },
+  { alvo: "#escrever", tela: "novo", titulo: "4. Roteiros primeiro, ou tudo direto", texto: "Escrever e revisar roteiros para antes de narrar, para você conferir. Gerar rápido faz tudo de uma vez." },
+  { alvo: '[data-ir="roteiros"]', titulo: "5. Revise", texto: "Em Roteiros você edita as falas, escolhe título e gancho, confere com o material o que a IA pode ter inventado e associa imagens." },
+  { alvo: '[data-ir="gerando"]', titulo: "6. Acompanhe", texto: "Gerando mostra cada etapa e a fila. Se o PC desligar no meio, na próxima vez dá para continuar de onde parou." },
+  { alvo: '[data-ir="videos"]', titulo: "7. Assista e poste", texto: "Em Vídeos você assiste, refaz só um pedaço, troca a voz ou o gameplay e exporta com a legenda do post pronta." },
+  { alvo: "#verificar-pc", titulo: "Se algo não funcionar", texto: "Verificar o PC mostra o que falta e conserta com um clique. Este tutorial fica aqui embaixo, em Tutorial rápido." },
+];
+let passoTour = 0;
+
+function abrirTour() {
+  passoTour = 0;
+  $("#tour").hidden = false;
+  mostrarPassoTour();
+}
+
+function fecharTour() {
+  $("#tour").hidden = true;
+  localStorage.setItem("tutorialVisto", "1");
+}
+
+function mostrarPassoTour() {
+  const p = TOUR[passoTour];
+  if (p.tela && S.tela !== p.tela) ir(p.tela);
+  const el = document.querySelector(p.alvo);
+  $("#tour-passo").textContent = `${passoTour + 1} de ${TOUR.length}`;
+  $("#tour-titulo").textContent = p.titulo;
+  $("#tour-texto").textContent = p.texto;
+  $("#tour-voltar").disabled = passoTour === 0;
+  $("#tour-proximo").textContent = passoTour === TOUR.length - 1 ? "Começar" : "Próximo";
+  const buraco = $("#tour-buraco"), cartao = $("#tour-cartao");
+  if (!el) { buraco.style.cssText = "left:50%;top:50%;width:0;height:0"; cartao.style.cssText = "left:50%;top:40%;transform:translateX(-50%)"; return; }
+  el.scrollIntoView({ block: "nearest" });
+  const r = el.getBoundingClientRect(), m = 6;
+  const h = Math.min(r.height, window.innerHeight * 0.6);
+  buraco.style.cssText = `left:${r.left - m}px;top:${r.top - m}px;width:${r.width + 2 * m}px;height:${h + 2 * m}px`;
+  // o cartão vai à direita do alvo se couber; senão embaixo (ou em cima)
+  const L = 340;
+  if (r.right + L + 24 < window.innerWidth) cartao.style.cssText = `left:${r.right + 18}px;top:${Math.max(16, Math.min(r.top, window.innerHeight - 240))}px`;
+  else if (r.top + h + 230 < window.innerHeight) cartao.style.cssText = `left:${Math.max(16, Math.min(r.left, window.innerWidth - L - 16))}px;top:${r.top + h + 18}px`;
+  else cartao.style.cssText = `left:${Math.max(16, Math.min(r.left, window.innerWidth - L - 16))}px;top:${Math.max(16, r.top - 230)}px`;
+  $("#tour-proximo").focus();
+}
+
+function ligarTour() {
+  $("#ver-tutorial").onclick = abrirTour;
+  $("#tour-pular").onclick = fecharTour;
+  $("#tour-voltar").onclick = () => { passoTour = Math.max(0, passoTour - 1); mostrarPassoTour(); };
+  $("#tour-proximo").onclick = () => { if (passoTour >= TOUR.length - 1) return fecharTour(); passoTour++; mostrarPassoTour(); };
+  document.addEventListener("keydown", (e) => { if (!$("#tour").hidden && e.key === "Escape") fecharTour(); });
+  window.addEventListener("resize", () => { if (!$("#tour").hidden) mostrarPassoTour(); });
 }
 
 // ------------------------------------------------------------------ atualização

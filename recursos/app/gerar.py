@@ -31,7 +31,7 @@ def main() -> int:
     ap.add_argument("--modo", choices=["serie", "unico"], help="série de vídeos curtos ou um vídeo só")
     ap.add_argument("--episodios", help="quantos vídeos na série (número ou 'auto')")
     ap.add_argument("--estilo", help="brainrot, fofoca, professor_maluco (recursos/app/prompts/estilos/)")
-    ap.add_argument("--modelo", help="modelo do Ollama, ex. qwen3:14b")
+    ap.add_argument("--modelo", help="modelo do Ollama, ex. gemma4:12b")
     ap.add_argument("--voz", help="voz do banco (python recursos\\app\\criar_vozes.py --listar) ou do Kokoro")
     ap.add_argument("--perfil", help="personalidade do narrador (python recursos\\app\\perfis.py para ver a lista)")
     ap.add_argument("--emocao", help="como a voz deve soar, ex. 'grumpy, muttering'")

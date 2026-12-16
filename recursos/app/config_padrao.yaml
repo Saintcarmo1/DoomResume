@@ -9,7 +9,7 @@ idioma: pt-BR           # idioma e sotaque dos vídeos: pt-BR, pt-PT, es-419, es
 roteiro:
   motor: ollama
   url: http://localhost:11434
-  modelo: qwen3:14b      # alternativas: qwen3:8b (mais rápido), gemma3:12b
+  modelo: gemma4:12b     # Gemma 4 12B: escreve bem em vários idiomas e também lê fotos; alternativas: qwen3.5:9b (mais rápido), qwen3:14b
   temperatura: 0.8
   contexto: 8192         # contexto base; cabe na 3060 junto com o modelo. Sobe sozinho p/ pedidos grandes
   modo: serie            # serie = vários vídeos cobrindo o assunto todo; unico = um vídeo longo
@@ -18,7 +18,7 @@ roteiro:
   formato: narrador      # narrador (uma voz) ou dialogo (duas pessoas conversando, cada uma com sua voz)
   papeis: "professor que explica com paciência e piadas|aluno confuso que pergunta, erra e faz comentários bestas"
   quiz: true             # pergunta de múltipla escolha com contagem regressiva no fim de cada vídeo
-  modelo_visao: qwen3-vl:8b  # lê fotos de caderno/lousa (ollama pull qwen3-vl:8b); só usado com fotos
+  modelo_visao: gemma4:12b   # lê fotos de caderno/lousa (o Gemma 4 já enxerga: não precisa baixar outro)
   caracteres_por_video: 5000  # no "auto": 1 vídeo a cada 5 mil caracteres do material (texto pequeno = 1 vídeo)
   segundos_por_video: 60 # duração alvo de cada vídeo da série
   segundos_video_unico: 150
@@ -47,7 +47,7 @@ narracao:
 
 legendas:
   alinhamento: whisper   # whisper (preciso) | proporcional (sem IA, aproximado)
-  whisper_modelo: small  # tiny, base, small, medium, large-v3
+  whisper_modelo: large-v3-turbo  # sincroniza as legendas; large-v3-turbo erra metade do small em português (small, medium, large-v3)
   dispositivo: cpu       # cpu já é rápido p/ vídeos curtos; "cuda" precisa do cuDNN 9 instalado
   fonte: Anton
   tamanho: 165
@@ -86,6 +86,9 @@ video:
   encoder: auto          # auto usa h264_nvenc na placa NVIDIA se disponível, senão libx264
   qualidade: 21
   volume_lufs: -14       # volume final do áudio (padrão TikTok/Reels/Shorts)
+
+desempenho:
+  modo: equilibrado      # leve (dá para usar o PC enquanto gera), equilibrado ou maximo (mais rápido)
 
 avisos:
   notificacao: true      # aviso do Windows quando roteiros ou vídeos ficam prontos (ou dão erro)

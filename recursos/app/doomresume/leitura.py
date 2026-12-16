@@ -77,7 +77,7 @@ def _fotos(arquivo: Path, cfg=None, log=print) -> str:
         from .config import carregar
         cfg = carregar()
     r = cfg["roteiro"]
-    url, modelo = str(r.get("url") or "http://localhost:11434").rstrip("/"), r.get("modelo_visao") or "qwen3-vl:8b"
+    url, modelo = str(r.get("url") or "http://localhost:11434").rstrip("/"), r.get("modelo_visao") or r.get("modelo") or "gemma4:12b"
     pasta = arquivo.parent / "fotos"
     nomes = [n.strip() for n in arquivo.read_text(encoding="utf-8").splitlines() if n.strip()]
     textos = []
@@ -93,11 +93,14 @@ def _fotos(arquivo: Path, cfg=None, log=print) -> str:
         corpo = {"model": modelo, "stream": False, "think": False, "options": {"temperature": 0.1},
                  "messages": [{"role": "user", "images": [base64.b64encode(foto.read_bytes()).decode()],
                                "content": "Transcreva TODO o texto desta foto de material de estudo (caderno, "
-                                          "lousa, livro ou slide), em português, na ordem de leitura. Inclua "
+                                          "lousa, livro ou slide), no idioma em que está escrito, na ordem de leitura. Inclua "
                                           "fórmulas, setas e esquemas descritos em palavras. Não resuma, não "
                                           "comente e não invente: se uma parte estiver ilegível, escreva [ilegível]."}]}
         try:
             resp = requests.post(f"{url}/api/chat", json=corpo, timeout=600)
+            if resp.status_code == 400 and "think" in resp.text.lower():
+                corpo.pop("think", None)  # modelo sem modo "pensar"
+                resp = requests.post(f"{url}/api/chat", json=corpo, timeout=600)
             if resp.status_code == 404:
                 raise ValueError(f"O modelo de visão '{modelo}' não está baixado. Rode: ollama pull {modelo}")
             resp.raise_for_status()

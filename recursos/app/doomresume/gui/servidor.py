@@ -67,13 +67,28 @@ class Opcoes(BaseModel):
     voz_dialogo: Optional[str] = None   # no diálogo: a voz de quem pergunta
     quiz: Optional[bool] = None         # quiz no fim de cada vídeo
     idioma: Optional[str] = None        # idioma e sotaque dos vídeos (idiomas.py), ex.: pt-BR, en-US
+    desempenho: Optional[str] = None    # leve | equilibrado | maximo (uso do PC enquanto gera)
+
+
+MODELOS_ANTIGOS = {"qwen3:14b", "qwen3:8b"}
 
 
 def ler_preferencias() -> dict:
     try:
-        return json.loads(PREFERENCIAS.read_text(encoding="utf-8"))
+        prefs = json.loads(PREFERENCIAS.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+    # 1.0: o padrão virou o Gemma 4 12B. Quem só tinha o modelo antigo salvo por ter
+    # sido o padrão passa para o novo uma vez; depois disso a escolha da tela vale.
+    if not prefs.get("modelos_1_0"):
+        prefs["modelos_1_0"] = True
+        if prefs.get("modelo") in MODELOS_ANTIGOS:
+            prefs.pop("modelo")
+        try:
+            PREFERENCIAS.write_text(json.dumps(prefs, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError:
+            pass
+    return prefs
 
 
 def salvar_preferencias(op: Opcoes) -> None:
@@ -114,6 +129,8 @@ def montar_config(op: Opcoes):
     if op.idioma:
         from ..idiomas import codigo
         extra["idioma"] = codigo(op.idioma)
+    if op.desempenho in ("leve", "equilibrado", "maximo"):
+        extra["desempenho"] = {"modo": op.desempenho}
     return carregar(extra)
 
 
@@ -213,7 +230,15 @@ class Trabalho:
         self.arquivo: Path | None = None
         self.pedido: dict | None = None
         self.interrompidos: list[dict] = []
+        self.pausada = False              # fila pausada: o atual termina e o próximo espera
         self._zerar("", "")
+
+    def pausar(self, pausada: bool) -> None:
+        with self.trava:
+            self.pausada = pausada
+            if not pausada and not self.ocupado() and self.fila:
+                proximo = self.fila.pop(0)
+                self._comecar(proximo["projeto"], proximo["tipo"], proximo["alvo"], proximo["id"], proximo.get("pedido"))
 
     def carregar_interrompidos(self, arquivo: Path) -> None:
         self.arquivo = arquivo
@@ -291,7 +316,7 @@ class Trabalho:
         """Começa agora. Se já tem um rodando: com fila=True entra na fila e devolve a posição
         (1 = o próximo); sem fila, erro 409."""
         with self.trava:
-            if self.ocupado():
+            if self.ocupado() or (fila and self.pausada and self.fila):
                 if not fila:
                     raise HTTPException(409, "Já tem um trabalho rodando. Espere terminar ou pare ele.")
                 chave = chave or f"{projeto}|{tipo}"
@@ -353,7 +378,7 @@ class Trabalho:
             with self.trava:
                 self.historico = [feito, *self.historico][:15]
                 self.pedido = None
-                proximo = self.fila.pop(0) if self.fila else None
+                proximo = self.fila.pop(0) if self.fila and not self.pausada else None
                 if proximo:
                     self._comecar(proximo["projeto"], proximo["tipo"], proximo["alvo"], proximo["id"], proximo.get("pedido"))
                 else:
@@ -372,7 +397,7 @@ class Trabalho:
             "linhas": self.linhas[-200:], "erro": self.erro,
             "segundos": round((self.fim or time.time()) - self.inicio),
             "id": self.id, "fila": [{k: f[k] for k in ("id", "projeto", "tipo")} for f in self.fila],
-            "historico": self.historico,
+            "historico": self.historico, "pausada": self.pausada,
             "interrompidos": [{"projeto": i.get("projeto", ""), "tipo": i.get("tipo", ""), "comecou": bool(i.get("comecou"))}
                               for i in self.interrompidos],
         }
@@ -645,6 +670,7 @@ def criar_app() -> FastAPI:
             "velocidade": float(cfg.narracao.velocidade), "musica": bool(cfg.musica.ativado),
             "formato": r.get("formato") or "narrador", "voz_dialogo": cfg.narracao.get("voz_dialogo") or "",
             "quiz": bool(r.get("quiz", True)), "idioma": codigo(cfg),
+            "desempenho": (cfg.get("desempenho") or {}).get("modo") or "equilibrado",
         }
         padrao.update({k: v for k, v in pref.items() if k in padrao})
         return {
@@ -679,8 +705,10 @@ def criar_app() -> FastAPI:
                 item("modelo", f"Modelo de texto {m}", "erro",
                      f"Não está baixado. Clique em Instalar o que falta (ou rode no Prompt de Comando: ollama pull {m})"
                      + (f". Ou escolha um que você já tem: {', '.join(modelos[:4])}" if modelos else ""), "instalador")
-            mv = cfg.roteiro.get("modelo_visao") or "qwen3-vl:8b"
-            if mv in modelos or f"{mv}:latest" in modelos:
+            mv = cfg.roteiro.get("modelo_visao") or m
+            if mv == m and (m in modelos or f"{m}:latest" in modelos):
+                item("visao", "Leitura de fotos do caderno", "ok", f"Feita pelo mesmo modelo ({m}).")
+            elif mv in modelos or f"{mv}:latest" in modelos:
                 item("visao", "Leitura de fotos do caderno (opcional)", "ok", f"{mv} baixado.")
             else:
                 item("visao", "Leitura de fotos do caderno (opcional)", "aviso",
@@ -938,9 +966,11 @@ def criar_app() -> FastAPI:
                 refazer = ""
             pipe = PipelineDaTela(trabalho, cfg, mat, "" if refazer == "falas" else refazer, so)
             pipe.pasta = p  # o projeto já existe com esse nome
-            if refazer == "falas":  # narra de novo só essas falas; o resto do pipeline refaz legendas e vídeo
-                pipe.refazer_falas(next(iter(so)), ped.falas)
-            pipe.rodar(ped.so_roteiro)
+            from ..desempenho import prioridade
+            with prioridade(cfg):  # o PC continua respondendo enquanto gera
+                if refazer == "falas":  # narra de novo só essas falas; o resto do pipeline refaz legendas e vídeo
+                    pipe.refazer_falas(next(iter(so)), ped.falas)
+                pipe.rodar(ped.so_roteiro)
 
         chave = json.dumps([ped.projeto, ped.so_roteiro, refazer, sorted(so or []), sorted(ped.falas or []),
                             ped.opcoes.model_dump() if hasattr(ped.opcoes, "model_dump") else ped.opcoes.dict()])
@@ -994,6 +1024,12 @@ def criar_app() -> FastAPI:
         if trabalho.estado == "rodando":
             trabalho.cancelar = True
         return {"ok": True}
+
+    @app.post("/api/fila/pausar")
+    def pausar_fila(dados: Optional[dict] = None):
+        """Pausa a fila (o trabalho atual termina; os outros esperam) ou continua ({"pausada": false})."""
+        trabalho.pausar(bool((dados or {}).get("pausada", True)))
+        return trabalho.resumo()
 
     @app.delete("/api/fila/{id_}")
     def tirar_da_fila(id_: int):
