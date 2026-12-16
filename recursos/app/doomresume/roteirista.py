@@ -64,6 +64,16 @@ def _sistema(estilo: str) -> str:
     return base.replace("{estilo}", texto)
 
 
+def juntar_episodios(eps: list[dict], limite: int) -> list[dict]:
+    """O modelo passou do limite: junta os vizinhos com menos pontos até caber (nada é jogado fora)."""
+    eps = [dict(e, pontos=list(e.get("pontos") or [])) for e in eps]
+    while len(eps) > max(1, limite):
+        i = min(range(len(eps) - 1), key=lambda k: len(eps[k]["pontos"]) + len(eps[k + 1]["pontos"]))
+        a, b = eps[i], eps.pop(i + 1)
+        a["pontos"] += [p for p in b["pontos"] if p not in a["pontos"]]
+    return eps
+
+
 class Roteirista:
     def __init__(self, cfg: Secao, log: Callable[[str], None] = print):
         r = cfg.roteiro
@@ -87,14 +97,25 @@ class Roteirista:
                 "Você extrai o conteúdo didático de materiais de estudo. Responda só com JSON.",
                 "Leia o trecho abaixo e liste os tópicos que ele ensina, cada um com seus pontos-chave "
                 "(definições, causas, consequências, exemplos, fórmulas, datas, nomes importantes). "
-                "Seja fiel ao texto, ignore sumário, referências e cabeçalhos.\n\n"
+                "Seja fiel ao texto: use SÓ o que está escrito no trecho, não complete com o que você sabe "
+                "do assunto e não crie tópicos que o trecho não ensina. Ignore sumário, referências e "
+                "cabeçalhos. Trecho curto tem poucos tópicos.\n\n"
                 f"TRECHO {i}/{len(blocos)}:\n\"\"\"\n{bloco}\n\"\"\"",
                 ESQUEMA_RESUMO)
             topicos.extend(t for t in resp.get("topicos", []) if t.get("pontos"))
         return topicos
 
     # 2) planejar ----------------------------------------------------------
-    def planejar(self, topicos: list[dict]) -> dict:
+    def limite_episodios(self, caracteres: int | None) -> int:
+        """No automático: 1 vídeo para cada `caracteres_por_video` do material (no mínimo 1, no máximo
+        max_episodios). Sem isso o modelo enchia a série até o máximo mesmo com um texto pequeno."""
+        maximo = int(self.cfg.max_episodios)
+        if not caracteres:
+            return maximo
+        por_video = int(self.cfg.get("caracteres_por_video") or 5000)
+        return max(1, min(maximo, round(caracteres / por_video) or 1))
+
+    def planejar(self, topicos: list[dict], caracteres: int | None = None) -> dict:
         modo = self.cfg.modo
         conteudo = json.dumps(topicos, ensure_ascii=False, indent=1)
         if modo == "unico":
@@ -103,15 +124,22 @@ class Roteirista:
                       "Mantenha os pontos mais importantes.")
         else:
             n = self.cfg.episodios
-            qtd = (f"exatamente {n} episódios" if str(n).isdigit() else
-                   f"quantos episódios forem necessários (no máximo {self.cfg.max_episodios})")
+            fixo = str(n).isdigit() and int(n) > 0
+            limite = int(n) if fixo else self.limite_episodios(caracteres)
+            qtd = (f"exatamente {n} episódios" if fixo else
+                   f"no máximo {limite} episódio{'s' if limite > 1 else ''} (menos, se o conteúdo for pouco: "
+                   "nunca estique um assunto pequeno em muitos vídeos)")
             pedido = (f"Planeje uma SÉRIE de vídeos curtos que, juntos, cubram o assunto INTEIRO, "
                       f"com {qtd}. Cada episódio tem cerca de {self.cfg.segundos_por_video} segundos, "
                       "então cabe 1 ideia central com 2 a 5 pontos. Ordem didática: do básico ao "
                       "avançado, cada episódio apoiado no anterior. Não repita pontos entre episódios "
-                      "e não deixe nenhum ponto importante de fora.")
-        return self.llm.json(self.sistema, f"{pedido}{self.instrucoes}\n\nCONTEÚDO DO MATERIAL:\n{conteudo}",
-                             ESQUEMA_PLANO)
+                      "e não deixe nenhum ponto importante de fora. Use SÓ o conteúdo abaixo: não "
+                      "acrescente assuntos que o material não traz.")
+        plano = self.llm.json(self.sistema, f"{pedido}{self.instrucoes}\n\nCONTEÚDO DO MATERIAL:\n{conteudo}",
+                              ESQUEMA_PLANO)
+        if modo != "unico" and not fixo:
+            plano["episodios"] = juntar_episodios(plano.get("episodios") or [], limite)
+        return plano
 
     # 3) escrever ----------------------------------------------------------
     def escrever(self, plano: dict, indice: int) -> Roteiro:
@@ -133,7 +161,8 @@ class Roteirista:
             f"Ele precisa ensinar estes pontos:\n- " + "\n- ".join(ep["pontos"]) + "\n\n"
             f"TAMANHO OBRIGATÓRIO: {palavras} palavras no total, divididas em {n_falas} falas "
             f"(uns {segundos} segundos falados). Roteiro curto demais é inaceitável: desenvolva cada "
-            "ponto com exemplo, comparação besta e consequência.\n"
+            "ponto com exemplo, comparação besta e consequência, sem puxar assuntos que não estão "
+            "nesses pontos.\n"
             "Cada fala é UMA frase de 8 a 14 palavras. A primeira fala é o gancho. "
             "Não use aspas nem parênteses.\n"
             "Em 'imagem' coloque UMA palavra-chave simples, sem acento, em minúsculas, de um meme ou "

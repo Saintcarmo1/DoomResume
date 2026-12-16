@@ -103,7 +103,7 @@ def main() -> None:
     cfg = TMP / "config_teste.yaml"
     cfg.write_text(f"""
 saida: {TMP / 'saida'}
-roteiro: {{url: "http://127.0.0.1:{srv.server_port}"}}
+roteiro: {{url: "http://127.0.0.1:{srv.server_port}", caracteres_por_video: 200}}
 narracao: {{motor: espeak}}
 legendas: {{alinhamento: proporcional}}
 fundo: {{pasta: {TMP / 'assets' / 'gameplay'}}}

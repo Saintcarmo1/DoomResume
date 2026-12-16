@@ -14,6 +14,9 @@ from .. import vozes
 from . import MotorTTS
 
 IDIOMA = "Portuguese"
+SOTAQUE_BR = ("Speaks Brazilian Portuguese from São Paulo, Brazil, with a natural Brazilian accent: "
+              "open vowels, 'de' and 'te' pronounced 'dji' and 'tchi', final 's' soft like 's' (not 'sh'), "
+              "relaxed paulistano rhythm. Absolutely no European Portuguese (Portugal) accent.")
 BASE = "Qwen/Qwen3-TTS-12Hz-1.7B-Base"
 DESIGN = "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign"
 
@@ -121,6 +124,10 @@ class ProjetistaQwen:
         self.modelo = _carregar(modelo, dispositivo)
 
     def projetar(self, texto: str, instrucao: str) -> tuple[np.ndarray, int]:
+        # "Portuguese" sozinho costuma sair com sotaque de Portugal: toda voz criada aqui leva o
+        # sotaque brasileiro escrito na descrição (o clone depois copia o sotaque da referência).
+        if SOTAQUE_BR not in instrucao:
+            instrucao = f"{instrucao.rstrip('. ')}. {SOTAQUE_BR}"
         wavs, sr = self.modelo.generate_voice_design(text=texto, instruct=instrucao, language=IDIOMA)
         return np.asarray(wavs[0], dtype=np.float32).reshape(-1), int(sr)
 
