@@ -46,6 +46,7 @@ const TITULOS = {
   videos: ["Vídeos", ""],
   personalidades: ["Personalidades", "Como o narrador fala e se comporta"],
   vozes: ["Vozes", "Escolha, crie ou clone a voz do narrador"],
+  biblioteca: ["Biblioteca", "Gameplay, músicas e imagens que entram nos vídeos"],
 };
 
 function ir(tela) {
@@ -58,12 +59,14 @@ function ir(tela) {
   if (tela === "gerando") desenharTrabalho();
   if (tela === "personalidades") abrirPersonalidades();
   if (tela === "vozes") carregarVozes();
+  if (tela === "biblioteca") carregarBiblioteca();
+  else if (BIB.tocando) { $("#audio-amostra").pause(); BIB.tocando = null; }
 }
 
 function desenharTopo() {
   const [t, sub] = TITULOS[S.tela];
   $("#titulo").textContent = t;
-  $("#subtitulo").textContent = ["novo", "personalidades", "vozes"].includes(S.tela) ? sub : (S.info ? S.info.titulo : sub);
+  $("#subtitulo").textContent = ["novo", "personalidades", "vozes", "biblioteca"].includes(S.tela) ? sub : (S.info ? S.info.titulo : sub);
 }
 
 // ------------------------------------------------------------------ sistema e projetos
@@ -476,7 +479,7 @@ function ligarFavoritos() {
 }
 
 // ------------------------------------------------------------------ verificar o PC (assistente da primeira vez)
-const ACOES_VERIF = { vozes: "Ir para Vozes", gameplay: "Abrir a pasta", musica: "Abrir a pasta", imagens: "Abrir a pasta" };
+const ACOES_VERIF = { vozes: "Ir para Vozes", gameplay: "Adicionar", musica: "Adicionar", imagens: "Adicionar" };
 
 async function verificarPC(automatico = false) {
   let d;
@@ -494,8 +497,10 @@ async function verificarPC(automatico = false) {
     ${i.acao && i.estado !== "ok" ? `<button type="button" class="btn peq" data-acao-verif="${esc(i.acao)}">${ACOES_VERIF[i.acao] || "Abrir"}</button>` : ""}</div>`).join("");
   $("#verificar-itens").querySelectorAll("[data-acao-verif]").forEach((b) => (b.onclick = () => {
     const acao = b.dataset.acaoVerif;
-    if (acao === "vozes") { $("#dlg-verificar").close(); return ir("vozes"); }
-    enviarJSON("/api/abrir-pasta", "POST", { recurso: acao }).catch((e) => aviso(e.message, true));
+    $("#dlg-verificar").close();
+    if (acao === "vozes") return ir("vozes");
+    BIB.tipo = acao;
+    ir("biblioteca");
   }));
   $("#verificar-nao-mostrar").checked = !!localStorage.getItem("naoVerificar");
   const dlg = $("#dlg-verificar");
@@ -527,6 +532,104 @@ async function tocarAmostra(texto = null, botao = null) {
     audio.play();
   } catch (e) { aviso(e.message, true); }
   if (botao) botao.disabled = false;
+}
+
+// ------------------------------------------------------------------ biblioteca (gameplay, músicas, imagens)
+const BIB = { tipo: "gameplay", itens: [], tocando: null };
+const ACEITA = { gameplay: ".mp4,.mkv,.webm,.mov,.avi", musica: ".mp3,.wav,.ogg,.m4a,.flac", imagens: ".png,.jpg,.jpeg,.webp" };
+const ICONE_LIXO = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>`;
+const ICONE_PAUSA = `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>`;
+const urlBib = (tipo, nome, o = "arquivo") => `/api/biblioteca/${tipo}/${o}/${encodeURIComponent(nome)}`;
+
+async function carregarBiblioteca() {
+  document.querySelectorAll("[data-biblio]").forEach((b) => { b.classList.toggle("on", b.dataset.biblio === BIB.tipo); b.setAttribute("aria-selected", String(b.dataset.biblio === BIB.tipo)); });
+  $("#biblio-arquivo").accept = ACEITA[BIB.tipo];
+  try { BIB.itens = (await api(`/api/biblioteca/${BIB.tipo}`)).itens; } catch (e) { return aviso(e.message, true); }
+  desenharBiblioteca();
+}
+
+function desenharBiblioteca() {
+  const t = BIB.tipo, itens = BIB.itens, grade = $("#biblio-grade");
+  const ligados = itens.filter((i) => i.ligado).length;
+  $("#biblio-info").textContent = !itens.length ? "" : t === "imagens"
+    ? `${itens.length} ${itens.length > 1 ? "imagens" : "imagem"}. O nome do arquivo é a palavra-chave que o roteiro usa.`
+    : `${itens.length} arquivo${itens.length > 1 ? "s" : ""}, ${ligados} no sorteio dos vídeos`;
+  grade.className = "biblio-grade" + (t === "musica" ? " lista" : t === "imagens" ? " imagens" : "");
+  const vazio = { gameplay: "Nenhum vídeo de gameplay ainda. Adicione vídeos de Minecraft parkour, Subway Surfers, corrida… Eles são cortados na vertical sozinhos.",
+    musica: "Nenhuma música ainda. Adicione músicas sem letra: elas tocam baixinho atrás da narração.",
+    imagens: "Nenhuma imagem ainda. Adicione memes e imagens com o nome da palavra-chave (ex.: chocado.png)." };
+  if (!itens.length) { grade.innerHTML = `<div class="vazio"><strong>Pasta vazia</strong>${vazio[t]}</div>`; return; }
+  const chave = (i) => t === "imagens" ? "" : `<button class="chave${i.ligado ? " on" : ""}" role="switch" aria-checked="${i.ligado}" data-ligar="${esc(i.nome)}" title="${i.ligado ? "Entra no sorteio dos vídeos" : "Fora do sorteio"}" aria-label="Sortear ${esc(i.nome)}"></button>`;
+  const apagar = (i) => `<button class="apagar" data-apagar="${esc(i.nome)}" aria-label="Apagar ${esc(i.nome)}" title="Apagar">${ICONE_LIXO}</button>`;
+  const det = (i) => [i.duracao != null ? fmtDur(i.duracao) : "", `${String(i.tamanho_mb).replace(".", ",")} MB`].filter(Boolean).join(" · ");
+  grade.innerHTML = itens.map((i) => {
+    if (t === "gameplay") return `<div class="bib${i.ligado ? "" : " desligado"}"><div class="thumb" data-previa="${esc(i.nome)}" title="Passe o mouse para ver"><img src="${urlBib(t, i.nome, "miniatura")}" alt="" loading="lazy">${i.duracao ? `<span class="dur">${fmtDur(i.duracao)}</span>` : ""}</div>
+      <div class="info"><div class="nome" title="${esc(i.nome)}">${esc(i.nome)}<small>${det(i)}</small></div>${chave(i)}${apagar(i)}</div></div>`;
+    if (t === "musica") return `<div class="bib musica${i.ligado ? "" : " desligado"}"><button class="tocar" data-tocar="${esc(i.nome)}" aria-label="Ouvir ${esc(i.nome)}">${BIB.tocando === i.nome ? ICONE_PAUSA : ICONE_PLAY}</button>
+      <div class="info"><div class="nome" title="${esc(i.nome)}">${esc(i.nome)}<small>${det(i)}</small></div>${chave(i)}${apagar(i)}</div></div>`;
+    return `<div class="bib"><div class="thumb"><img src="${urlBib(t, i.nome)}" alt="" loading="lazy"></div>
+      <div class="info"><div class="nome" title="${esc(i.nome)}">${esc(i.nome.replace(/\.[^.]+$/, ""))}</div>${apagar(i)}</div></div>`;
+  }).join("");
+  grade.querySelectorAll("[data-ligar]").forEach((b) => (b.onclick = async () => {
+    const item = itens.find((i) => i.nome === b.dataset.ligar);
+    if (item.ligado && ligados === 1) return aviso("Deixe pelo menos um ligado: é dele que os vídeos sorteiam.", true);
+    try { await enviarJSON(`/api/biblioteca/${t}/ligar`, "POST", { nome: item.nome, ligado: !item.ligado }); item.ligado = !item.ligado; desenharBiblioteca(); }
+    catch (e) { aviso(e.message, true); }
+  }));
+  grade.querySelectorAll("[data-apagar]").forEach((b) => (b.onclick = async () => {
+    if (!confirm(`Apagar "${b.dataset.apagar}" do PC? Não dá para desfazer.`)) return;
+    try { await api(`/api/biblioteca/${t}/${encodeURIComponent(b.dataset.apagar)}`, { method: "DELETE" }); await carregarBiblioteca(); carregarSistema(); }
+    catch (e) { aviso(e.message, true); }
+  }));
+  grade.querySelectorAll("[data-tocar]").forEach((b) => (b.onclick = () => {
+    const audio = $("#audio-amostra"), nome = b.dataset.tocar;
+    if (BIB.tocando === nome) { audio.pause(); BIB.tocando = null; }
+    else { audio.src = urlBib(t, nome); audio.play(); BIB.tocando = nome; audio.onended = () => { BIB.tocando = null; desenharBiblioteca(); }; }
+    desenharBiblioteca();
+  }));
+  // prévia do gameplay: o vídeo roda mudo enquanto o mouse está em cima
+  grade.querySelectorAll("[data-previa]").forEach((d) => {
+    const img = d.innerHTML;
+    d.onmouseenter = () => { d.innerHTML = `<video src="${urlBib(t, d.dataset.previa)}#t=30" muted autoplay loop playsinline></video>`; };
+    d.onmouseleave = () => { d.innerHTML = img; };
+  });
+}
+
+function enviarComProgresso(url, arq, aoProgresso) {
+  return new Promise((ok, falha) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", url);
+    x.setRequestHeader("X-Arquivo", encodeURIComponent(arq.name));
+    x.upload.onprogress = (e) => e.lengthComputable && aoProgresso(e.loaded / e.total);
+    x.onload = () => {
+      if (x.status < 300) return ok(JSON.parse(x.responseText));
+      let msg = `Erro ${x.status}`;
+      try { msg = JSON.parse(x.responseText).detail || msg; } catch (_) { /* sem corpo */ }
+      falha(new Error(msg));
+    };
+    x.onerror = () => falha(new Error("A conexão com o DoomResume caiu durante o envio."));
+    x.send(arq);
+  });
+}
+
+async function adicionarNaBiblioteca(arquivos) {
+  const t = BIB.tipo, caixa = $("#biblio-envio"), barra = caixa.querySelector(".barra div");
+  caixa.hidden = false;
+  for (const [k, arq] of [...arquivos].entries()) {
+    $("#biblio-envio-txt").textContent = `Adicionando ${arq.name} (${k + 1} de ${arquivos.length})…`;
+    barra.style.width = "0%";
+    try { await enviarComProgresso(`/api/biblioteca/${t}`, arq, (f) => (barra.style.width = `${Math.round(f * 100)}%`)); }
+    catch (e) { aviso(`${arq.name}: ${e.message}`, true); }
+  }
+  caixa.hidden = true;
+  await carregarBiblioteca();
+  carregarSistema();
+}
+
+function ligarBiblioteca() {
+  document.querySelectorAll("[data-biblio]").forEach((b) => (b.onclick = () => { BIB.tipo = b.dataset.biblio; BIB.tocando = null; $("#audio-amostra").pause(); carregarBiblioteca(); }));
+  $("#biblio-arquivo").onchange = (e) => { const fs = [...e.target.files]; e.target.value = ""; if (fs.length) adicionarNaBiblioteca(fs); };
+  $("#biblio-pasta").onclick = () => enviarJSON("/api/abrir-pasta", "POST", { recurso: BIB.tipo }).catch((e) => aviso(e.message, true));
 }
 
 // ------------------------------------------------------------------ roteiros
@@ -706,7 +809,7 @@ async function buscarImagens() {
   const selo = $("#selo-imagens");
   selo.hidden = !sem;
   selo.textContent = sem;
-  selo.title = `${sem} imagem${sem > 1 ? "s" : ""} não encontrada${sem > 1 ? "s" : ""}`;
+  selo.title = `${sem} ${sem > 1 ? "imagens" : "imagem"} não encontrada${sem > 1 ? "s" : ""}`;
   $("#resumo-imagens").innerHTML = `<span><b>${com.length}</b> de ${falas.length} falas com imagem</span>`
     + (sem ? `<span class="dica alerta"><b style="color: inherit">${sem}</b> sem arquivo em recursos/imagens: escolha uma imagem ou troque a palavra</span>` : "")
     + `<span>Uma imagem a cada 3 falas costuma ficar bom. A imagem aparece por até 2,5 s no começo da fala.</span>`;
@@ -901,7 +1004,13 @@ function ligar() {
   zona.addEventListener("drop", (e) => enviarArquivo(e.dataTransfer.files[0]));
   // soltar o arquivo em qualquer lugar da janela também funciona
   window.addEventListener("dragover", (e) => e.preventDefault());
-  window.addEventListener("drop", (e) => { e.preventDefault(); if (e.dataTransfer.files[0]) { ir("novo"); enviarArquivo(e.dataTransfer.files[0]); } });
+  window.addEventListener("drop", (e) => {
+    e.preventDefault();
+    if (!e.dataTransfer.files.length) return;
+    // na Biblioteca, soltar arquivos adiciona à aba aberta (gameplay, música ou imagens)
+    if (S.tela === "biblioteca") { adicionarNaBiblioteca(e.dataTransfer.files); return; }
+    ir("novo"); enviarArquivo(e.dataTransfer.files[0]);
+  });
   $("#arquivo").onchange = (e) => enviarArquivo(e.target.files[0]);
 
   $("#modelo").onchange = (e) => (S.op.modelo = e.target.value);
@@ -914,6 +1023,7 @@ function ligar() {
   $("#perfil").onchange = (e) => { S.op.perfil = e.target.value; desenharVelocidade(); desenharFavoritos(); };
   ligarFavoritos();
   ligarVerificacao();
+  ligarBiblioteca();
   ligarPersonalidades();
   ligarVozes();
   $("#escrever").onclick = () => escrever(true);

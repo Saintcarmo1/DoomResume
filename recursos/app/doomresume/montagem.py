@@ -118,8 +118,8 @@ def montar(roteiro: Roteiro, fundo: Fundo, narracao: Path, legendas: Path, durac
     mix = [f"[{idx_narr}:a]aresample=48000,aformat=channel_layouts=stereo[narr]"]
     rotulos = ["[narr]"]
     if cfg.musica.ativado:
-        pasta_mus = caminho(cfg.musica.pasta)
-        musicas = sorted(p for p in pasta_mus.glob("*") if p.suffix.lower() in EXT_AUDIO) if pasta_mus.exists() else []
+        from .biblioteca import arquivos
+        musicas = arquivos(cfg, "musica", so_ligados=True)  # as desligadas na Biblioteca não entram
         if musicas:
             idx_mus = len(entradas)
             entradas.append(["-stream_loop", "-1", "-i", str(rng.choice(musicas).resolve())])

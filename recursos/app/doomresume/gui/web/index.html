@@ -38,6 +38,9 @@
   <button class="nav" data-ir="vozes">
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
     <span class="texto">Vozes</span></button>
+  <button class="nav" data-ir="biblioteca">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4-2.5z"/></svg>
+    <span class="texto">Biblioteca</span></button>
   <div class="rotulo espaco">Recentes</div>
   <div class="recentes" id="recentes"></div>
   <div class="rodape">
@@ -245,6 +248,24 @@
     </section>
 
     <!-- VOZES -->
+    <section class="tela" id="tela-biblioteca">
+      <div class="coluna">
+        <div class="biblio-topo">
+          <div class="segmento" role="tablist" aria-label="Tipo de arquivo">
+            <button role="tab" data-biblio="gameplay" class="on">Gameplay</button>
+            <button role="tab" data-biblio="musica">Músicas</button>
+            <button role="tab" data-biblio="imagens">Imagens</button>
+          </div>
+          <span class="dica" id="biblio-info"></span>
+          <span style="flex: 1"></span>
+          <button class="btn peq" id="biblio-pasta">Abrir a pasta</button>
+          <label class="btn peq pri" id="biblio-adicionar">+ Adicionar<input type="file" id="biblio-arquivo" multiple hidden></label>
+        </div>
+        <div class="biblio-envio" id="biblio-envio" hidden><span id="biblio-envio-txt"></span><div class="barra"><div style="width: 0%"></div></div></div>
+        <div class="biblio-grade" id="biblio-grade"></div>
+      </div>
+    </section>
+
     <section class="tela" id="tela-vozes">
       <div class="coluna">
         <div class="cartao motor-vozes" id="motor-vozes" hidden>
