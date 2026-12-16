@@ -221,7 +221,7 @@ def _projetista(cfg, log=print):
     liberar_llm(cfg)
     instalacao.baixar_modelo(repo, "o modelo que cria as vozes", log=log)
     log("Carregando o modelo que cria as vozes...")
-    return ProjetistaQwen(repo, cfg["narracao"]["dispositivo"])
+    return ProjetistaQwen(repo, cfg["narracao"].get("design_dispositivo") or cfg["narracao"]["dispositivo"])
 
 
 def _cfg(cfg=None):

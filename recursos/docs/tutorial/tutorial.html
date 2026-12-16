@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>DoomResume: tutorial completo</title>
+<!-- Fonte do PDF "recursos/docs/Tutorial DoomResume.pdf". Para gerar de novo: node recursos/docs/tutorial/gerar_pdf.js -->
+<style>
+  @page { size: A4; margin: 16mm 15mm 18mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Manrope", "Segoe UI", Arial, sans-serif; color: #1d1b26; font-size: 10.5pt; line-height: 1.5; margin: 0; }
+  h1 { font-size: 30pt; margin: 0 0 6px; letter-spacing: -0.5px; }
+  h2 { font-size: 17pt; margin: 0 0 8px; color: #3b26b5; break-after: avoid; }
+  h3 { font-size: 12pt; margin: 14px 0 4px; break-after: avoid; }
+  p { margin: 4px 0 8px; }
+  ul, ol { margin: 4px 0 10px; padding-left: 20px; }
+  li { margin: 2px 0; }
+  section { break-before: page; }
+  .capa { height: 255mm; display: flex; flex-direction: column; justify-content: center; }
+  .logo { width: 90px; height: 90px; border-radius: 24px; background: #FFD43B; color: #1d1b26; font-size: 58pt; font-weight: 800;
+          display: flex; align-items: center; justify-content: center; margin-bottom: 26px; box-shadow: 0 6px 0 #5B3FE0; }
+  .sub { font-size: 14pt; color: #5a5670; margin-bottom: 30px; }
+  .indice { columns: 2; font-size: 10.5pt; }
+  .indice li { break-inside: avoid; }
+  img { width: 100%; border-radius: 8px; border: 1px solid #ddd9ee; margin: 6px 0 4px; }
+  .legenda { font-size: 8.5pt; color: #6d6985; margin: 0 0 10px; }
+  .dica { background: #f1edff; border-left: 4px solid #5B3FE0; padding: 7px 11px; border-radius: 6px; margin: 8px 0; break-inside: avoid; }
+  .aviso { background: #fff6dc; border-left: 4px solid #e0a800; padding: 7px 11px; border-radius: 6px; margin: 8px 0; break-inside: avoid; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; font-size: 9.5pt; break-inside: avoid; }
+  th, td { text-align: left; padding: 5px 7px; border-bottom: 1px solid #e4e0f2; vertical-align: top; }
+  th { background: #f1edff; }
+  code { background: #f1edff; padding: 1px 4px; border-radius: 4px; font-size: 9pt; }
+  .duas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .pq img { width: 100%; }
+</style>
+</head>
+<body>
+
+<div class="capa">
+  <div class="logo">D</div>
+  <h1>DoomResume</h1>
+  <div class="sub" style="margin-bottom:6px">Criado por Caio · github.com/Saintcarmo1</div>
+  <div class="sub">Tutorial completo da versão 1.1: do PDF ao vídeo pronto para postar,<br>tudo no seu computador.</div>
+  <ol class="indice">
+    <li>O que o DoomResume faz</li>
+    <li>Instalar</li>
+    <li>Verificar o PC</li>
+    <li>Novo material</li>
+    <li>Opções avançadas</li>
+    <li>Favoritos e instruções</li>
+    <li>Roteiros: texto e imagens</li>
+    <li>Gerando: a fila</li>
+    <li>Vídeos</li>
+    <li>Postar e refazer um pedaço</li>
+    <li>Personalidades</li>
+    <li>Vozes</li>
+    <li>Biblioteca</li>
+    <li>Placas de vídeo e modelos</li>
+    <li>Atualizações e pastas</li>
+    <li>Problemas comuns</li>
+  </ol>
+</div>
+
+<section>
+  <h2>1. O que o DoomResume faz</h2>
+  <p>O DoomResume transforma um material de estudo (PDF, Word, PowerPoint, texto, fotos do caderno ou o link de uma página) em vídeos curtos no estilo das redes sociais: gameplay de fundo, legendas grandes palavra por palavra, imagens que aparecem no momento certo, narração com voz natural e, se você quiser, um quiz no final.</p>
+  <p>Tudo roda no seu computador. Nenhum arquivo seu vai para a internet, e não há assinatura.</p>
+  <h3>O caminho de um material</h3>
+  <ol>
+    <li><b>Ler:</b> o texto sai do arquivo (fotos são lidas pela IA).</li>
+    <li><b>Resumir e planejar:</b> a IA separa o assunto em tópicos e decide quantos vídeos cobrem tudo.</li>
+    <li><b>Escrever os roteiros:</b> cada vídeo ganha falas, títulos, ganchos e o quiz. Você pode editar tudo antes de gerar.</li>
+    <li><b>Narrar:</b> a voz escolhida lê as falas (uma voz ou duas, no diálogo).</li>
+    <li><b>Legendas:</b> o Whisper acha o tempo de cada palavra.</li>
+    <li><b>Montar:</b> o FFmpeg junta gameplay, música, legendas e imagens num vídeo vertical 1080×1920.</li>
+  </ol>
+  <div class="dica">Um material de uns 35 mil caracteres (uma apostila de 15 páginas) leva alguns minutos para virar roteiro. Depois, cada vídeo fica pronto em menos de um minuto numa RTX 3060.</div>
+
+  <h2 style="margin-top:22px">2. Instalar</h2>
+  <p>Baixe o <b>DoomResume-Setup.exe</b> na página de <i>Releases</i> do GitHub e abra. O instalador vai por etapas:</p>
+  <ol>
+    <li><b>Pasta:</b> onde o programa fica (de preferência num SSD com uns 30 GB livres).</li>
+    <li><b>Placa de vídeo:</b> escolha o perfil (3–4, 6, 8, 12 ou 24 GB) ou <b>Personalizado</b>, em que você digita o modelo de IA e o tamanho da voz. O instalador já sugere o perfil da sua placa.</li>
+    <li><b>O que instalar:</b> Python, Git, FFmpeg, Ollama, o motor de vozes e o modelo de IA. O que você já tem é pulado.</li>
+    <li><b>Atalhos:</b> na Área de Trabalho e no Menu Iniciar, com o ícone do DoomResume.</li>
+    <li><b>Instalação:</b> uma janela mostra cada passo. O modelo de IA tem de 3 a 17 GB, conforme o perfil.</li>
+  </ol>
+  <div class="aviso">Na primeira vez que criar as vozes, o DoomResume baixa os modelos de voz (uns 9 GB). O andamento aparece na tela Gerando.</div>
+  <p>Se preferir sem instalador: baixe o código, abra o <code>DoomResume.exe</code>, e, se faltar o Python, ele oferece rodar a mesma instalação.</p>
+</section>
+
+<section>
+  <h2>3. Verificar o PC</h2>
+  <p>Na primeira abertura, e sempre que você clicar em <b>Verificar o PC</b> (menu da esquerda), o DoomResume confere tudo o que precisa: Ollama ligado, modelo de IA baixado, placa de vídeo, FFmpeg, vozes, permissão de escrita nas pastas, gameplay e música.</p>
+  <img src="img/00-verificar.jpg">
+  <p class="legenda">Cada item tem um botão para resolver: <b>Instalar o que falta</b>, <b>Consertar permissões</b> (quando o programa só funcionava como Administrador) ou ir para a página certa.</p>
+  <h3>Teste completo</h3>
+  <p>O botão <b>Teste completo</b>, no mesmo quadro, testa de verdade cada peça: pastas, placa e perfil, FFmpeg, Ollama e o modelo, leitura de PDF/Word/PowerPoint/TXT, leitura de uma foto, a voz, as legendas e um vídeo curto de diálogo com quiz. Leva de 5 a 15 minutos, e o andamento aparece em Gerando. Cada etapa diz OK, AVISO ou ERRO com o que fazer, e o resumo fica em <code>recursos\autoteste.log</code>. Use depois de instalar, atualizar ou trocar de placa.</p>
+  <p>Logo depois aparece o <b>Tutorial rápido</b>, um passeio de 8 passos pela tela. Ele pode ser aberto de novo pelo menu.</p>
+</section>
+
+<section>
+  <h2>4. Novo material</h2>
+  <img src="img/01-novo.jpg">
+  <ul>
+    <li><b>Arraste o arquivo</b> para a área tracejada, ou clique em <b>Escolher arquivo</b>. Aceita PDF, Word, PowerPoint, TXT, MD e fotos (JPG, PNG). Várias fotos juntas viram um material só.</li>
+    <li><b>Vários arquivos de uma vez</b> entram na fila e são feitos um depois do outro.</li>
+    <li><b>Link:</b> cole o endereço de uma página (por exemplo, da Wikipédia) e clique em <b>Usar link</b>.</li>
+    <li>Depois de escolher, aparecem dois botões: <b>Gerar rápido</b> (escreve e já gera os vídeos) e <b>Escrever roteiros</b> (para revisar antes).</li>
+  </ul>
+  <h3>Recentes</h3>
+  <p>Os materiais feitos aparecem na barra da esquerda. Clique para abrir. O <b>×</b> ao lado tira da lista (<b>Tirar dos Recentes</b>, sem apagar nada) ou apaga de vez os vídeos e roteiros (<b>Apagar de vez</b>).</p>
+</section>
+
+<section>
+  <h2>5. Opções avançadas</h2>
+  <img src="img/02-avancadas.jpg">
+  <table>
+    <tr><th>Opção</th><th>O que faz</th></tr>
+    <tr><td>Modelo de IA</td><td>Qual modelo do Ollama escreve os roteiros. O padrão segue a sua placa de vídeo.</td></tr>
+    <tr><td>Formato</td><td><b>Série de vídeos</b> (vários curtos cobrindo o assunto inteiro) ou <b>Vídeo único</b> (um mais longo).</td></tr>
+    <tr><td>Quantidade de vídeos</td><td>Automático (no máximo 1 vídeo a cada 5 mil caracteres) ou o número que você quiser.</td></tr>
+    <tr><td>Idioma e sotaque</td><td>Português do Brasil ou de Portugal, espanhol (América Latina ou Espanha), inglês (EUA ou Reino Unido), francês e italiano. Muda roteiro, legendas, quiz e vozes.</td></tr>
+    <tr><td>Quem fala</td><td><b>Um narrador</b> ou <b>Diálogo</b>: um professor explica e um aluno pergunta, com duas vozes.</td></tr>
+    <tr><td>Quiz no fim do vídeo</td><td>Uma pergunta com alternativas e contagem regressiva antes da resposta.</td></tr>
+    <tr><td>Voz / Voz de quem pergunta</td><td>As vozes do seu banco (página Vozes). O ▶ toca uma amostra.</td></tr>
+    <tr><td>Personalidade</td><td>O jeito do narrador (alegre, rabugento, tsundere...). Veja a página Personalidades.</td></tr>
+    <tr><td>Velocidade da fala</td><td>De 0,8× a 1,5×.</td></tr>
+    <tr><td>Gameplay e música</td><td>Mostram quantos arquivos há na Biblioteca. A música pode ser desligada.</td></tr>
+    <tr><td>Uso do PC enquanto gera</td><td><b>Leve</b> (dá para usar o PC normalmente), <b>Equilibrado</b> ou <b>Máximo</b> (mais rápido, o PC fica pesado).</td></tr>
+    <tr><td>Placa de vídeo</td><td>Automática ou um perfil fixo: 3–4, 6, 8, 12, 24 GB ou Personalizado. Veja a seção 14.</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>6. Favoritos e instruções</h2>
+  <img src="img/03-favoritos.jpg">
+  <p><b>Instruções para o roteiro:</b> escreva do seu jeito o que quer (gírias, comparações, como começar e terminar). Vale para todos os vídeos daquele material.</p>
+  <p><b>Favoritos:</b> três atalhos no fim da tela, cada um com estilo do roteiro, personalidade, voz e velocidade. Clique para usar. O lápis edita, e dentro dele dá para criar estilos próprios (por exemplo, "explicação de cursinho") com o seu texto de instrução.</p>
+</section>
+
+<section>
+  <h2>7. Roteiros: texto e imagens</h2>
+  <img src="img/04-roteiros.jpg">
+  <h3>Aba Texto</h3>
+  <ul>
+    <li>À esquerda ficam as partes da série. À direita, as falas da parte escolhida.</li>
+    <li><b>Títulos e ganchos:</b> a IA sugere três de cada. Clique no que preferir.</li>
+    <li><b>Falas:</b> clique para editar, arraste pela alça para mudar a ordem, ▶ para ouvir só aquela fala e × para apagar. No diálogo, o selo <b>PROF</b>/<b>ALUNO</b> troca quem fala.</li>
+    <li><b>Conferir com o material:</b> a IA compara o roteiro com o texto original e marca o que pode estar errado ou inventado.</li>
+    <li><b>Quiz:</b> edite a pergunta e as alternativas, marque a certa ou tire o quiz.</li>
+    <li><b>Reescrever tudo com IA</b> refaz os roteiros. <b>Gerar vídeo</b> narra e monta. As alterações são salvas sozinhas.</li>
+  </ul>
+  <h3>Aba Imagens</h3>
+  <img src="img/05-imagens.jpg">
+  <p>Cada fala pode ter uma palavra-chave de imagem: quando a fala começa, a imagem aparece por até 2,5 segundos. Se não houver arquivo com aquele nome em <code>recursos\imagens</code>, aparece "não encontrada": clique em <b>Escolher imagem…</b> ou troque a palavra. Uma imagem a cada 3 falas costuma ficar bom.</p>
+</section>
+
+<section>
+  <h2>8. Gerando: a fila</h2>
+  <img src="img/06-gerando.jpg">
+  <ul>
+    <li>Mostra a etapa atual (ler, resumir, planejar, roteiros, narrar, legendas, montar), o tempo e o registro do que está acontecendo.</li>
+    <li><b>Fila:</b> o que vem depois. <b>Tirar da fila</b> remove um item.</li>
+    <li><b>Pausar a fila:</b> termina o trabalho atual e não começa o próximo até você continuar.</li>
+    <li><b>Aviso do Windows</b> quando algo fica pronto ou dá erro.</li>
+    <li><b>Se o PC desligar ou o programa fechar no meio:</b> ao abrir de novo aparece <b>Continuar</b> ou <b>Descartar</b>. O que já estava pronto não é refeito.</li>
+  </ul>
+  <div class="dica">Os erros aparecem em português, com o que fazer: "Ollama desligado", "disco cheio", "falta memória na placa de vídeo", "modelo não baixado"...</div>
+</section>
+
+<section>
+  <h2>9. Vídeos</h2>
+  <img src="img/07b-videos.jpg">
+  <ul>
+    <li>Cada parte da série aparece com a capa. Clique para ver no celular de pré-visualização.</li>
+    <li>Parte ainda não gerada: botão <b>Gerar a parte N</b>.</li>
+    <li><b>Abrir pasta</b> mostra o arquivo .mp4. <b>Outro gameplay</b> remonta com outro fundo, sem narrar de novo.</li>
+    <li><b>Trocar voz:</b> escolha outra voz e a parte é narrada de novo.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>10. Postar e refazer um pedaço</h2>
+  <img src="img/08-postar.jpg">
+  <p><b>Postar…</b> sugere a legenda com hashtags (você edita à vontade). <b>Exportar esta parte</b> ou <b>Exportar todas as partes</b> junta vídeo, legenda e capa numa pasta, prontos para mandar para o celular e postar no TikTok, Reels ou Shorts.</p>
+  <img src="img/09-pedaco.jpg">
+  <p><b>Refazer um pedaço:</b> uma fala saiu estranha? Marque só ela (ou algumas) e só essas são narradas de novo, com a mesma voz. O vídeo é remontado em seguida.</p>
+</section>
+
+<section>
+  <h2>11. Personalidades</h2>
+  <img src="img/10-personalidades.jpg">
+  <p>Uma personalidade define o jeito do narrador: o tom do roteiro, a emoção da voz e o ritmo. Monte a sua procurando traços (tsundere, rabugento, gírias...) e ajustando <b>emoção principal da voz</b>, <b>intensidade</b>, <b>gírias</b>, <b>humor</b>, <b>voz</b> e um <b>bordão</b> ("Presta atenção que eu não vou repetir!"). Dá para descrever com as suas palavras também. A personalidade aparece na tela Novo e nos Favoritos.</p>
+</section>
+
+<section>
+  <h2>12. Vozes</h2>
+  <img src="img/11-vozes.jpg">
+  <ul>
+    <li><b>Prepare as vozes naturais:</b> na primeira vez, instale o motor de vozes, baixe os modelos e crie as vozes do catálogo.</li>
+    <li><b>Criar vozes:</b> escolha quais criar ou recriar. Não precisa refazer todas para trocar uma só.</li>
+    <li><b>Nova voz por descrição:</b> escreva como ela é ("mulher jovem, animada, fala rápido") e a IA cria.</li>
+    <li><b>Clonar gravação:</b> envie uns 10 segundos de uma voz gravada (a sua, por exemplo).</li>
+    <li>As vozes seguem o idioma escolhido. Cada idioma tem o próprio catálogo com o sotaque certo.</li>
+    <li><b>Usar</b> torna a voz padrão. ▶ toca a amostra.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>13. Biblioteca</h2>
+  <img src="img/12-biblioteca.jpg">
+  <p>Gameplay de fundo, músicas e imagens, com miniaturas. <b>Adicionar</b> copia arquivos para as pastas certas. Desligue um item para ele não ser sorteado (sem apagar). Os arquivos ficam em <code>recursos\gameplay</code>, <code>recursos\musica</code> e <code>recursos\imagens</code>.</p>
+  <div class="aviso">Use gameplay e músicas que você tem o direito de usar nas redes sociais.</div>
+</section>
+
+<section>
+  <h2>14. Placas de vídeo e modelos</h2>
+  <p>Os modelos de IA rodam um de cada vez na placa de vídeo: primeiro o que escreve, depois a voz. Cada perfil usa os maiores modelos que cabem na sua placa.</p>
+  <table>
+    <tr><th>Perfil</th><th>Roteiros e fotos</th><th>Voz</th><th>Observação</th></tr>
+    <tr><td>3 a 4 GB</td><td>Gemma 4 E2B (<code>gemma4:e2b-it-qat</code>)</td><td>Qwen3-TTS 0.6B</td><td>Roteiros mais simples. Criar vozes usa o processador (lento, só uma vez).</td></tr>
+    <tr><td>6 GB</td><td>Gemma 4 E4B (<code>gemma4:e4b-it-qat</code>)</td><td>Qwen3-TTS 0.6B</td><td>Parte do modelo fica na memória do PC: um pouco mais lento.</td></tr>
+    <tr><td>8 GB</td><td>Gemma 4 E4B</td><td>Qwen3-TTS 1.7B</td><td></td></tr>
+    <tr><td>12 GB</td><td>Gemma 4 12B (<code>gemma4:12b</code>)</td><td>Qwen3-TTS 1.7B</td><td>O padrão (RTX 3060).</td></tr>
+    <tr><td>24 GB ou mais</td><td>Gemma 4 26B (<code>gemma4:26b</code>)</td><td>Qwen3-TTS 1.7B</td><td>O melhor roteiro.</td></tr>
+    <tr><td>Personalizado</td><td colspan="3">Nada é trocado: vale o modelo da tela Novo e o que estiver em <code>recursos\config.yaml</code>. Qualquer modelo do Ollama serve.</td></tr>
+  </table>
+  <p>As legendas usam o Whisper <b>large-v3-turbo</b> no processador, em qualquer perfil.</p>
+  <p>Troque o perfil em <b>Opções avançadas &gt; Placa de vídeo</b>. Se o modelo novo não estiver baixado, o <b>Verificar o PC</b> avisa e baixa.</p>
+
+  <h2 style="margin-top:22px">15. Atualizações e pastas</h2>
+  <ul>
+    <li><b>Procurar atualizações</b> (pé do menu): baixa só o que mudou. Vídeos, vozes e configurações ficam como estão.</li>
+    <li><b>Pasta de saída:</b> abre <code>saida\</code>, uma pasta por material, com <code>videos\</code> e <code>postar\</code>.</li>
+    <li><code>recursos\config.yaml</code> guarda o que você mudou à mão. Todas as opções estão explicadas em <code>recursos\app\config_padrao.yaml</code>.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>16. Problemas comuns</h2>
+  <table>
+    <tr><th>Problema</th><th>O que fazer</th></tr>
+    <tr><td>"Ollama desligado"</td><td>Abra o Ollama (ícone perto do relógio) ou reinicie o PC.</td></tr>
+    <tr><td>"Modelo não baixado"</td><td>Verificar o PC &gt; Instalar o que falta, ou <code>ollama pull &lt;modelo&gt;</code> no Prompt de Comando.</td></tr>
+    <tr><td>Só funciona como Administrador</td><td>Verificar o PC &gt; Consertar permissões.</td></tr>
+    <tr><td>Erro de memória da placa de vídeo</td><td>Feche jogos e navegadores com vídeo, ou escolha um perfil de placa menor.</td></tr>
+    <tr><td>Voz com sotaque errado</td><td>Página Vozes: vozes marcadas como antigas devem ser recriadas. Confira o idioma escolhido.</td></tr>
+    <tr><td>Voz lenta ou robótica</td><td>Verificar o PC mostra se o torch usa a placa de vídeo. Se usar o processador, rode a instalação de novo.</td></tr>
+    <tr><td>Fotos não são lidas</td><td>O modelo do perfil precisa estar baixado (todos os Gemma 4 leem fotos).</td></tr>
+    <tr><td>PC travando enquanto gera</td><td>Opções avançadas &gt; Uso do PC &gt; Leve.</td></tr>
+    <tr><td>Programa fechou no meio</td><td>Abra de novo e clique em Continuar.</td></tr>
+  </table>
+  <p>Os registros ficam em <code>recursos\interface.log</code> e <code>recursos\instalador.log</code>. Mande esses arquivos ao relatar um problema.</p>
+  <h3>Licença e créditos</h3>
+  <p>O DoomResume foi criado por <b>Caio</b> (<b>github.com/Saintcarmo1</b>). É livre para usar e compartilhar, mantendo o crédito ao autor (licença MIT, arquivo <code>LICENSE</code>). O link para o GitHub fica no pé da barra lateral do programa.</p>
+</section>
+
+</body>
+</html>

@@ -6,7 +6,7 @@
 
 <p align="center">
   Transforma material de estudo em vídeos curtos no estilo doomscrolling.<br>
-  <b>Versão 1.0.0</b> · 100% local · Windows + placa NVIDIA
+  <b>Versão 1.1.0</b> · 100% local · Windows + placa NVIDIA de 3 a 24 GB
 </p>
 
 ---
@@ -17,6 +17,7 @@ Tudo roda no seu PC: nenhuma API paga, nenhum arquivo sai da máquina.
 
 ## Sumário
 
+- [Tutorial completo (PDF)](recursos/docs/Tutorial%20DoomResume.pdf)
 - [Requisitos](#requisitos)
 - [Instalação](#instalação)
 - [Primeiro uso](#primeiro-uso)
@@ -28,20 +29,33 @@ Tudo roda no seu PC: nenhuma API paga, nenhum arquivo sai da máquina.
 - [Problemas comuns](#problemas-comuns)
 - [Linha de comando](#linha-de-comando)
 - [Para quem mexe no código](#para-quem-mexe-no-código)
+- [Licença e créditos](#licença-e-créditos)
 
 ## Requisitos
 
 | | Recomendado | PC onde foi testado |
 |---|---|---|
 | Sistema | Windows 10 ou 11 | Windows |
-| Placa de vídeo | NVIDIA com 12 GB | RTX 3060 12 GB |
+| Placa de vídeo | NVIDIA com 12 GB (funciona de 3 a 24 GB, veja [Placas de vídeo](#placas-de-vídeo-e-modelos)) | RTX 3060 12 GB |
 | Memória | 32 GB | 32 GB DDR4, Ryzen 5 5500 |
 | Espaço livre | uns 25 GB (modelos de IA) | NVMe externo |
 | Programas | Python 3.12, FFmpeg, Ollama e Git | |
 
 ## Instalação
 
-1. Baixe o DoomResume (o `.zip` da última versão em Releases, ou `git clone https://github.com/Saintcarmo1/doomstudy`) e coloque a pasta onde quiser, por exemplo `F:\Programas\doomstudy`.
+**Com o instalador (recomendado):** baixe o **`DoomResume-Setup-X.Y.Z.exe`** na última versão em [Releases](https://github.com/Saintcarmo1/doomstudy/releases) e abra. Ele vai por etapas:
+
+1. **Pasta** do programa (padrão: `%LOCALAPPDATA%\Programs\DoomResume`; escolha um disco com uns 30 GB livres).
+2. **Placa de vídeo:** ele encontra a sua e indica o perfil (3–4, 6, 8, 12 ou 24 GB). Em **Personalizado** você digita qualquer modelo do Ollama e escolhe a voz 1.7B ou 0.6B.
+3. **O que instalar:** baixar já o modelo de IA do perfil e criar o atalho na Área de trabalho.
+4. **Instalação:** uma janela mostra cada passo (Python, Git, FFmpeg, Ollama, torch com a placa, bibliotecas, modelo, permissões e atalhos).
+5. **Concluir:** abre o DoomResume e, se quiser, o tutorial em PDF.
+
+Não precisa de Administrador. Para atualizar, use o botão **Atualizar** do programa ou rode o instalador novo na mesma pasta: vídeos, vozes e configurações ficam como estão. Para desinstalar, vá em **Configurações do Windows > Aplicativos**; ele pergunta se apaga também os seus vídeos e modelos.
+
+**Sem instalador:**
+
+1. Baixe o código (`.zip` da Release ou `git clone https://github.com/Saintcarmo1/doomstudy`) e coloque a pasta onde quiser, por exemplo `F:\Programas\doomstudy`.
 2. Dê dois cliques no **`DoomResume.exe`**. Se faltar o Python, ele oferece **instalar tudo**: uma janela instala o Python, o Git, o FFmpeg, o Ollama, o torch com a placa de vídeo, as bibliotecas e o modelo de IA (uns 9 GB), cria os atalhos com o ícone na Área de trabalho e no Menu Iniciar e abre o programa no fim. Não precisa de Administrador.
 3. Para rodar o instalador de novo (por exemplo, para consertar algo), use **Verificar o PC > Instalar o que falta**, ou clique com o botão direito em `recursos\app\instalador\instalar.ps1` > **Executar com o PowerShell**. O que já está instalado fica como está; o registro fica em `recursos\instalador.log`.
 
@@ -122,13 +136,20 @@ legendas:
 
 As últimas escolhas feitas nas telas ficam em `recursos\interface.json`.
 
-### Modelos usados na 1.0
+### Placas de vídeo e modelos
 
-Escolhidos para uma RTX 3060 de 12 GB, tudo local:
+Os modelos rodam um de cada vez na placa (primeiro o que escreve, depois a voz). O perfil escolhe os maiores que cabem na sua placa. **Automático** (padrão) olha a memória da placa. Troque em **Opções avançadas > Placa de vídeo**, no instalador ou com `desempenho: placa:` no `config.yaml`.
 
-- **Roteiros e fotos:** Gemma 4 12B no Ollama (`gemma4:12b`, ~8 GB). Lê imagens e escreve bem em português e em outros idiomas. Alternativas: `qwen3.5:9b` (mais leve) e `qwen3:14b`. Quem usava o `qwen3:14b` só porque era o padrão passa para o Gemma 4 na primeira abertura da 1.0.
-- **Vozes:** Qwen3-TTS 1.7B (VoiceDesign + Base), com o Kokoro de reserva.
-- **Legendas:** faster-whisper `large-v3-turbo` na CPU, mais preciso em português que o `small`.
+| Perfil | Roteiros e fotos (Ollama) | Voz (Qwen3-TTS) |
+|---|---|---|
+| 3 a 4 GB | `gemma4:e2b-it-qat` | 0.6B; criar vozes vai no processador |
+| 6 GB | `gemma4:e4b-it-qat` | 0.6B |
+| 8 GB | `gemma4:e4b-it-qat` | 1.7B |
+| 12 GB (padrão, RTX 3060) | `gemma4:12b` | 1.7B |
+| 24 GB ou mais | `gemma4:26b` | 1.7B |
+| Personalizado | o que estiver no `config.yaml` ou na tela | idem |
+
+O que você mesmo escreveu no `config.yaml` sempre vale mais que o perfil. As legendas usam o faster-whisper `large-v3-turbo` no processador em todos os perfis. Quem usava o `qwen3:14b` só porque era o padrão passa para o Gemma 4 na primeira abertura da 1.0.
 
 ## Atualizações
 
@@ -154,6 +175,8 @@ O DoomResume procura versão nova ao abrir e a cada 30 minutos. Para procurar na
 | Vozes em outro idioma saem com sotaque errado | Cada idioma tem as próprias vozes: na página Vozes (com o idioma escolhido em Novo material) clique em **Criar ou atualizar**. Até lá o vídeo usa a voz reserva do Kokoro daquele idioma. |
 | A instalação do motor de vozes falhou | O motivo está em `recursos\instalacao.log`. |
 | Legendas sem a fonte Anton | O FFmpeg precisa ter libass. A versão do `winget install Gyan.FFmpeg` tem. |
+| Não sei se está tudo funcionando | **Verificar o PC > Teste completo** testa de verdade cada peça (IA, fotos, voz, legendas, vídeo) e grava o resumo em `recursos\autoteste.log`. O roteiro de testes manuais está em [recursos/docs/TESTES_FINAIS.md](recursos/docs/TESTES_FINAIS.md). |
+| Erro de memória da placa de vídeo | Feche jogos e navegadores com vídeo, ou escolha um perfil de placa menor nas Opções avançadas. |
 | PDF escaneado (só imagem) | Passe ele por um OCR antes, por exemplo o `ocrmypdf`. |
 
 ## Linha de comando
@@ -207,7 +230,8 @@ recursos\app\
 │   ├── checagem.py        confere as falas contra o material (palavras inventadas)
 │   ├── idiomas.py         idiomas e sotaques: roteiro, Whisper, quiz, vozes e Kokoro de cada um
 │   ├── erros.py           erros técnicos viram mensagens claras; permissões das pastas
-│   ├── desempenho.py      prioridade, núcleos e VRAM: gerar sem travar o PC
+│   ├── desempenho.py      prioridade, núcleos, VRAM e perfis de placa (3 a 24 GB)
+│   ├── autoteste.py       Teste completo do PC (Verificar o PC > Teste completo)
 │   ├── roteirista.py      resumo → plano da série → roteiros
 │   ├── favoritos.py       estilos de roteiro e os 3 favoritos
 │   ├── biblioteca.py      gameplay, músicas e imagens: ligados/desligados, miniaturas, duração
@@ -225,7 +249,7 @@ recursos\app\
 ├── prompts\               prompts do roteiro, estilos de fábrica e catálogo de personalidades
 ├── fontes\                fonte Anton das legendas
 ├── lancador\              código do DoomResume.exe (C), ícone e scripts para compilar
-├── instalador\            instalar.ps1: instala o que falta, cria os atalhos e abre o programa
+├── instalador\            instalar.ps1 (instala o que falta) e setup.nsi + gerar_setup.sh (DoomResume-Setup.exe)
 └── tests\
 ```
 
@@ -245,7 +269,11 @@ python recursos\app\tests\teste_sotaque_episodios.py # sotaque brasileiro e núm
 python recursos\app\tests\teste_etapa3.py          # diálogo, quiz, ganchos/títulos, checagem, PowerPoint, fotos, link, vozes escolhidas
 python recursos\app\tests\teste_09.py              # idioma, erros claros, retomar interrompidos, Recentes, permissões
 python recursos\app\tests\teste_10.py              # teste decisivo: fila PDF + PowerPoint + fotos, fecha no meio e continua
+python recursos\app\tests\teste_placas.py          # perfis de placa de 3 a 24 GB e personalizado
+python recursos\app\tests\teste_autoteste.py       # o Teste completo do Verificar o PC
 ```
+
+No PC de verdade, rode **Verificar o PC > Teste completo** e siga [recursos/docs/TESTES_FINAIS.md](recursos/docs/TESTES_FINAIS.md) antes de lançar.
 
 ### Publicar uma versão
 
@@ -253,6 +281,16 @@ python recursos\app\tests\teste_10.py              # teste decisivo: fila PDF + 
 
 1. Troque `__version__` em `recursos\app\doomresume\__init__.py` e junte no main.
 2. No GitHub, crie a release com a tag `vX.Y.Z` apontando para esse commit, com as novidades nas notas.
+3. O GitHub gera o `DoomResume-Setup-X.Y.Z.exe` sozinho e anexa na release (`.github/workflows/instalador.yml`, uns 2 minutos). Para gerar no Linux: `sh recursos/app/instalador/gerar_setup.sh` (precisa do `nsis`).
+4. Se mudar telas, refaça o tutorial: `node recursos/docs/tutorial/gerar_pdf.js` (o texto está em `recursos/docs/tutorial/tutorial.html`).
+
+## Licença e créditos
+
+Criado por **Caio** · [github.com/Saintcarmo1](https://github.com/Saintcarmo1)
+
+O DoomResume é livre: pode usar, copiar, modificar e compartilhar, desde que mantenha o crédito ao autor ([licença MIT](LICENSE)). O crédito também aparece no pé da barra lateral do programa e no instalador.
+
+Gameplay, músicas e imagens que você colocar no programa são de sua responsabilidade: publique só o que você tem direito de usar. Os modelos de IA têm as próprias licenças (Gemma: termos do Google; Qwen3-TTS: Apache 2.0; faster-whisper: MIT).
 
 ---
 

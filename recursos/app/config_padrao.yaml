@@ -89,6 +89,9 @@ video:
 
 desempenho:
   modo: equilibrado      # leve (dá para usar o PC enquanto gera), equilibrado ou maximo (mais rápido)
+  placa: auto            # memória da placa de vídeo: auto, 24, 12, 8, 6, 3 ou personalizado. Cada uma usa
+                         # modelos que cabem nela (desempenho.py, PLACAS). "personalizado" não troca nada:
+                         # vale o modelo e a voz que você puser aqui. O que estiver no seu config.yaml vale mais
 
 avisos:
   notificacao: true      # aviso do Windows quando roteiros ou vídeos ficam prontos (ou dão erro)

@@ -22,7 +22,7 @@ MODELO_CONFIG = """\
 # Este arquivo é seu: as atualizações nunca mexem nele. Exemplo:
 #
 # roteiro:
-#   modelo: qwen3:8b
+#   modelo: qwen3.5:9b
 # narracao:
 #   voz: narrador_animado
 """
@@ -58,19 +58,22 @@ def _ler(arq: Path) -> dict:
 
 def carregar(caminho: str | Path | None = None, sobrescrever: dict | None = None) -> Secao:
     """Padrão do programa, por cima o config.yaml do usuário, depois `caminho` e `sobrescrever`."""
-    padrao = _ler(PADRAO)
+    usuario: dict = {}  # tudo que não é o padrão do programa (config.yaml, arquivo extra e a tela)
     if CONFIG.exists():
-        padrao = _mesclar(padrao, _ler(CONFIG))
+        usuario = _mesclar(usuario, _ler(CONFIG))
     else:
         try:
             CONFIG.write_text(MODELO_CONFIG, encoding="utf-8")
         except OSError:
             pass
     if caminho and Path(caminho).resolve() not in (CONFIG.resolve(), PADRAO.resolve()):
-        padrao = _mesclar(padrao, _ler(Path(caminho)))
+        usuario = _mesclar(usuario, _ler(Path(caminho)))
     if sobrescrever:
-        padrao = _mesclar(padrao, sobrescrever)
-    return Secao(padrao)
+        usuario = _mesclar(usuario, sobrescrever)
+    cfg = _mesclar(_ler(PADRAO), usuario)
+    from .desempenho import aplicar_placa
+    aplicar_placa(cfg, usuario)  # modelos menores em placas de 8 e 6 GB
+    return Secao(cfg)
 
 
 def caminho(p: str | Path) -> Path:

@@ -37,6 +37,10 @@ CONFIG_EXTRA = os.environ.get("DOOMRESUME_CONFIG") or None
 
 
 def carregar(extra: dict | None = None):
+    placa = ler_preferencias().get("placa")
+    if placa and placa != "auto" and not (extra or {}).get("desempenho", {}).get("placa"):
+        extra = dict(extra or {})
+        extra["desempenho"] = {**(extra.get("desempenho") or {}), "placa": placa}
     return _carregar(CONFIG_EXTRA, extra)
 
 
@@ -68,6 +72,7 @@ class Opcoes(BaseModel):
     quiz: Optional[bool] = None         # quiz no fim de cada vídeo
     idioma: Optional[str] = None        # idioma e sotaque dos vídeos (idiomas.py), ex.: pt-BR, en-US
     desempenho: Optional[str] = None    # leve | equilibrado | maximo (uso do PC enquanto gera)
+    placa: Optional[str] = None         # auto | 12 | 8 | 6 (memória da placa de vídeo)
 
 
 MODELOS_ANTIGOS = {"qwen3:14b", "qwen3:8b"}
@@ -93,6 +98,8 @@ def ler_preferencias() -> dict:
 
 def salvar_preferencias(op: Opcoes) -> None:
     atual = ler_preferencias()
+    if op.placa and op.placa != atual.get("placa", "auto") and op.modelo is None:
+        atual.pop("modelo", None)  # trocou a placa: volta para o modelo padrão dela
     atual.update({k: v for k, v in op.model_dump().items() if v is not None and k != "voz_explicita"})
     PREFERENCIAS.write_text(json.dumps(atual, ensure_ascii=False, indent=2), encoding="utf-8")
 
@@ -131,6 +138,8 @@ def montar_config(op: Opcoes):
         extra["idioma"] = codigo(op.idioma)
     if op.desempenho in ("leve", "equilibrado", "maximo"):
         extra["desempenho"] = {"modo": op.desempenho}
+    if op.placa in ("auto", "24", "12", "8", "6", "3", "personalizado"):
+        extra.setdefault("desempenho", {})["placa"] = op.placa
     return carregar(extra)
 
 
@@ -671,6 +680,7 @@ def criar_app() -> FastAPI:
             "formato": r.get("formato") or "narrador", "voz_dialogo": cfg.narracao.get("voz_dialogo") or "",
             "quiz": bool(r.get("quiz", True)), "idioma": codigo(cfg),
             "desempenho": (cfg.get("desempenho") or {}).get("modo") or "equilibrado",
+            "placa": str((cfg.get("desempenho") or {}).get("placa") or "auto"),
         }
         padrao.update({k: v for k, v in pref.items() if k in padrao})
         return {
@@ -680,6 +690,7 @@ def criar_app() -> FastAPI:
             "musicas": contar(caminho(cfg.musica.pasta), EXT_AUDIO),
             "imagens": contar(caminho(cfg.imagens.pasta), {".png", ".jpg", ".jpeg", ".webp"}),
             "padrao": padrao, "pasta_saida": str(pasta_saida()), "idiomas": lista_idiomas(),
+            "placa_aplicada": cfg.desempenho.get("placa_aplicada", 12),
         }
 
     @app.get("/api/verificacao")
@@ -717,7 +728,10 @@ def criar_app() -> FastAPI:
         I = _modulo("instalacao")
         torch_v = I.versao_torch() if I else None
         if gpu and (not torch_v or I.torch_usa_gpu(torch_v)):
-            item("gpu", "Placa de vídeo", "ok", f"{gpu['nome']} com {round(gpu['total_mb'] / 1024)} GB.")
+            from ..desempenho import PLACAS
+            pa = cfg.desempenho.get("placa_aplicada", 12)
+            extra_txt = f" Modo {PLACAS[pa]['nome'] if pa in PLACAS else 'personalizado'}: {cfg.roteiro.modelo}."
+            item("gpu", "Placa de vídeo", "ok", f"{gpu['nome']} com {round(gpu['total_mb'] / 1024)} GB.{extra_txt}")
         elif gpu:
             item("gpu", "Placa de vídeo", "aviso",
                  f"{gpu['nome']} encontrada, mas o torch instalado ({torch_v}) só usa o processador: a voz vai ficar bem lenta.")
@@ -1025,6 +1039,19 @@ def criar_app() -> FastAPI:
             trabalho.cancelar = True
         return {"ok": True}
 
+    @app.post("/api/autoteste")
+    def autoteste(dados: Optional[dict] = None):
+        """Teste completo deste PC (Verificar o PC > Teste completo): cada peça de verdade, com um vídeo curto."""
+        from .. import autoteste as A
+        rapido = bool((dados or {}).get("rapido"))
+
+        def alvo():
+            trabalho.etapa_atual = "ler"
+            A.Autoteste(carregar(), log=trabalho.registrar, rapido=rapido).rodar()
+
+        trabalho.iniciar("Teste completo", "autoteste", alvo, fila=True, chave="autoteste")
+        return trabalho.resumo()
+
     @app.post("/api/fila/pausar")
     def pausar_fila(dados: Optional[dict] = None):
         """Pausa a fila (o trabalho atual termina; os outros esperam) ou continua ({"pausada": false})."""
@@ -1081,6 +1108,16 @@ def criar_app() -> FastAPI:
         from .. import atualizacao
         atualizacao.reiniciar()
         threading.Timer(1.5, lambda: os._exit(0)).start()  # fecha esta janela depois de abrir a nova
+        return {"ok": True}
+
+    @app.post("/api/abrir-link")
+    def abrir_link(dados: dict):
+        """Abre no navegador do sistema (a janela do app não sai do DoomResume). Só links do GitHub."""
+        url = str(dados.get("url") or "")
+        if not url.startswith("https://github.com/"):
+            raise HTTPException(400, "Link não permitido.")
+        import webbrowser
+        webbrowser.open(url)
         return {"ok": True}
 
     @app.post("/api/abrir-pasta")

@@ -160,8 +160,8 @@ class Pipeline:
         if pendentes:
             self.log(f"Carregando voz ({self.cfg.narracao.motor})...")
             if self.cfg.narracao.motor == "qwen":
-                from .desempenho import garantir_vram
-                garantir_vram(self.cfg, 5.0, "a voz", self.log)
+                from .desempenho import garantir_vram, vram_voz
+                garantir_vram(self.cfg, vram_voz(self.cfg), "a voz", self.log)
             motor = criar_motor(self.cfg, self.log)
             motor_b = None
             if any(r.dialogo for r in pendentes):
