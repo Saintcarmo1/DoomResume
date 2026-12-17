@@ -12,6 +12,8 @@ O passo a passo com imagens está no [tutorial em PDF](Tutorial%20DoomResume.pdf
 6. Em **Roteiros**, revise o texto e as imagens e clique em **Gerar vídeos**.
 7. Assista em **Vídeos**. Os arquivos ficam em `saida\<nome do material>\videos\`.
 
+**Interface em inglês:** use o botão **PT | EN** no canto de cima, ao lado do modo claro/escuro. Ele troca só os textos do programa; o idioma dos vídeos continua em **Opções avançadas > Idioma e sotaque**. Na primeira vez o DoomResume segue o idioma do Windows.
+
 Para gerar sem revisar, use **⚡ Gerar rápido** na tela Novo material. Na primeira vez um **tutorial rápido** mostra cada parte da tela; ele fica no pé da barra lateral para ver de novo.
 
 **Vários materiais de uma vez:** arraste vários arquivos (ou escolha vários) na tela Novo material. Cada um entra na fila com as opções da tela e é gerado um depois do outro. Qualquer pedido feito enquanto algo está rodando também entra na fila. Quando cada um termina, aparece um aviso do Windows (dá para desligar com `avisos: notificacao: false` no `config.yaml`).

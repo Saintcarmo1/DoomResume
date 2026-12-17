@@ -74,7 +74,12 @@ python recursos\app\tests\teste_autoteste.py       # o Teste completo do Verific
 python recursos\app\tests\teste_lancamento.py      # Relatar um problema e aviso de responsabilidade
 python recursos\app\tests\teste_figuras.py         # imagens e gráficos do PDF/PowerPoint no vídeo
 python recursos\app\tests\teste_velocidade.py      # voz em lote e material curto sem resumo
+python recursos\app\tests\teste_idioma_ui.py       # interface em inglês (precisa do Node.js)
 ```
+
+## Interface em inglês
+
+O app é escrito em português. Com **PT | EN** em inglês, `gui/web/i18n.js` troca cada texto da tela na hora em que ele aparece, usando o dicionário `gui/web/i18n_en.js` (texto em português → inglês, com `{}` no lugar das partes que mudam). Mensagens do servidor e do registro passam pelo mesmo dicionário. Texto novo que não estiver lá aparece em português, sem quebrar nada: ao mudar uma tela, acrescente a linha no `i18n_en.js`.
 
 No PC de verdade, rode **Verificar o PC > Teste completo** e siga [recursos/docs/TESTES_FINAIS.md](TESTES_FINAIS.md) antes de lançar.
 

@@ -73,6 +73,7 @@ class Opcoes(BaseModel):
     idioma: Optional[str] = None        # idioma e sotaque dos vídeos (idiomas.py), ex.: pt-BR, en-US
     desempenho: Optional[str] = None    # leve | equilibrado | maximo (uso do PC enquanto gera)
     placa: Optional[str] = None         # auto | 12 | 8 | 6 (memória da placa de vídeo)
+    idioma_ui: Optional[str] = None     # pt | en: idioma da interface (só muda a tela e os avisos)
 
 
 MODELOS_ANTIGOS = {"qwen3:14b", "qwen3:8b"}
@@ -629,11 +630,15 @@ def criar_app() -> FastAPI:
             titulo_proj = info_projeto(pasta_projeto(feito["projeto"]))["titulo"]
         except HTTPException:
             titulo_proj = feito["projeto"]
+        en = ler_preferencias().get("idioma_ui") == "en"
         if feito["estado"] == "erro":
-            titulo = "Deu erro no DoomResume"
+            titulo = "Something went wrong in DoomResume" if en else "Deu erro no DoomResume"
+        elif feito["tipo"] == "roteiro":
+            titulo = "Scripts ready to review" if en else "Roteiros prontos para revisar"
         else:
-            titulo = "Roteiros prontos para revisar" if feito["tipo"] == "roteiro" else "Vídeos prontos!"
-        texto = titulo_proj + (f" · ainda {restam} na fila" if restam else "")
+            titulo = "Videos ready!" if en else "Vídeos prontos!"
+        fila = (f" · {restam} more in the queue" if en else f" · ainda {restam} na fila") if restam else ""
+        texto = titulo_proj + fila
         avisos.notificar(titulo, texto)
 
     trabalho.ao_terminar = avisar_fim

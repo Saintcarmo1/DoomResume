@@ -6,14 +6,14 @@
 
 <p align="center">
   Transforma material de estudo em vídeos curtos no estilo doomscrolling.<br>
-  <b>Versão 1.3.3</b> · 100% local · Windows + placa NVIDIA de 3 a 24 GB
+  <b>Versão 1.4.0</b> · 100% local · Windows + placa NVIDIA de 3 a 24 GB
 </p>
 
 ---
 
 Você entrega um PDF, Word, PowerPoint, TXT, fotos do caderno ou o link de uma página. O DoomResume devolve uma **série de vídeos verticais de ~1 minuto** que cobre o assunto inteiro, com gameplay no fundo, voz de IA, legendas gigantes, as imagens do material e um quiz no fim.
 
-Tudo roda no seu PC: nenhuma API paga, nenhum arquivo sai da máquina.
+Tudo roda no seu PC: nenhuma API paga, nenhum arquivo sai da máquina. A interface está em português e em inglês (botão **PT | EN** no topo).
 
 ## Requisitos
 
