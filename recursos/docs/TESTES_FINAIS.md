@@ -88,6 +88,7 @@ Marque `[x]` em cada item que passar. Quando algo falhar, anote o que apareceu n
 
 ### G. Opções
 - [ ] **Idioma**: gerar um material curto em inglês (EUA) e em espanhol. Roteiro, legendas, quiz e vozes ficam no idioma certo.
+- [ ] **Interface em inglês**: clicar em **EN** no topo, passar por todas as telas e voltar para **PT**. Nada some, e o idioma escolhido continua ao reabrir.
 - [ ] **Vídeo único** em vez de série.
 - [ ] **Personalidade**: criar uma, usar e ver se o roteiro e a voz mudam de jeito.
 - [ ] **Favoritos**: editar um, criar um estilo próprio e usar.
